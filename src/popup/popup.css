@@ -741,7 +741,7 @@ summary:focus-visible {
 }
 
 .footer {
-  flex: 0 1 auto;
+  flex: none;
   max-height: 168px;
   overflow-y: auto;
   padding: 8px 10px;

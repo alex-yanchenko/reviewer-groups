@@ -11,7 +11,14 @@ import type {
   ReviewerCandidate,
   ReviewRequestOutcome,
 } from "../../messages";
-import { App, type DirectoryStore, type Draft, type DraftStore, type GroupStore } from "../App";
+import {
+  App,
+  type DirectoryStore,
+  type Draft,
+  type DraftStore,
+  type GroupStore,
+  type WatchedGroupStore,
+} from "../App";
 import { EMPTY_DIRECTORY, type Directory } from "../directory";
 import { OpenRequestCounter } from "../openRequestCounter";
 import { createPopupQueryClient } from "../queryClient";
@@ -142,13 +149,13 @@ export const renderApp = ({
   else save.mockRejectedValueOnce(saveFailure);
   const load = vi.fn<GroupStore["load"]>();
   if (loadFailure === undefined) {
-    load.mockResolvedValueOnce({
+    load.mockResolvedValue({
       groups,
       unreadable,
       unreadableNames: Array.from({ length: unreadable }, (_, index) => `group ${index + 1}`),
     });
   } else load.mockRejectedValueOnce(loadFailure);
-  const store = { load, save } satisfies GroupStore;
+  const store = { load, save, watch: () => () => undefined } satisfies WatchedGroupStore;
   const drafts = {
     load: vi.fn<DraftStore["load"]>().mockReturnValueOnce(draftLoad),
     save: vi.fn<DraftStore["save"]>().mockResolvedValue(undefined),

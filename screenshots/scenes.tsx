@@ -229,6 +229,7 @@ const renderScene = async (root: HTMLElement, scene: Scene, layout: "store" | "s
             store={{
               load: () => Promise.resolve({ groups: scene.groups, unreadable: 0, unreadableNames: [] }),
               save: () => Promise.resolve(),
+              watch: () => () => undefined,
             }}
             drafts={{ load: () => Promise.resolve(scene.draft), save: () => Promise.resolve() }}
             directory={{ load: () => Promise.resolve(EMPTY_DIRECTORY), save: () => Promise.resolve() }}

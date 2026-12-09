@@ -69,7 +69,10 @@ describe("App asking some of a group", () => {
     fireEvent.change(await screen.findByLabelText("Ask how many"), { target: { value: "1" } });
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
-    expect(save).toHaveBeenCalledWith([{ id: "g2", name: "Ops", members: ["ada-dev", "grace-ops"], ask: 1 }]);
+    expect(save).toHaveBeenCalledWith(
+      [{ id: "g2", name: "Ops", members: ["ada-dev", "grace-ops"], ask: 1 }],
+      [],
+    );
   });
 
   it("refuses an ask that is not a whole number of one or more", async () => {

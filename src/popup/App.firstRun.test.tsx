@@ -49,7 +49,7 @@ describe("App the first time it is used", () => {
     fireEvent.change(screen.getByLabelText("Group name"), { target: { value: "Web" } });
     fireEvent.click(screen.getByRole("button", { name: "Save group" }));
 
-    expect(save).toHaveBeenCalledWith([{ id: "new-id", name: "Web", members: ["ada-dev", "acme/web"] }]);
+    expect(save).toHaveBeenCalledWith([{ id: "new-id", name: "Web", members: ["ada-dev", "acme/web"] }], []);
   });
 
   it("adds them to people ticked earlier", async () => {

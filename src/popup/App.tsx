@@ -25,12 +25,18 @@ import { SelectionBar } from "./SelectionBar";
 import { useOpenRequestCounts } from "./useOpenRequestCounts";
 import { useReviewerList } from "./useReviewerList";
 import { REMOVE_BUSY, useReviewRequests } from "./useReviewRequests";
-import { useSavedState, type DirectoryStore, type DraftStore, type GroupStore } from "./useSavedState";
+import {
+  useSavedState,
+  type DirectoryStore,
+  type DraftStore,
+  type GroupStore,
+  type WatchedGroupStore,
+} from "./useSavedState";
 
-export type { DirectoryStore, Draft, DraftStore, GroupStore };
+export type { DirectoryStore, Draft, DraftStore, GroupStore, WatchedGroupStore };
 
 export interface AppProps {
-  store: GroupStore;
+  store: WatchedGroupStore;
   drafts: DraftStore;
   directory: DirectoryStore;
   requestReview: (members: string[]) => Promise<RequestReviewReply>;
@@ -85,7 +91,7 @@ export function App({
     directoryReady,
     updateDirectory,
     updateDraft,
-    persist,
+    changeGroups,
   } = useSavedState({ store, drafts, directoryStore });
 
   const rememberFound = useCallback(
@@ -150,13 +156,13 @@ export function App({
 
   const saveAsGroup = (name: string): string => {
     if (name.trim().length === 0) return "Give the group a name.";
-    persist([...(groups ?? []), { id: newId(), name: name.trim(), members: draft.selection }]);
+    changeGroups((current) => [...current, { id: newId(), name: name.trim(), members: draft.selection }]);
     updateDraft(emptiedDraft(draft));
     return "";
   };
 
   const replaceGroup = (changed: Group) =>
-    persist((groups ?? []).map((group) => (group.id === changed.id ? changed : group)));
+    changeGroups((current) => current.map((group) => (group.id === changed.id ? changed : group)));
 
   const saveChanges = (options: GroupOptions): string => {
     if (draft.selection.length === 0) return "Tick at least one person.";
@@ -173,7 +179,7 @@ export function App({
   };
 
   const deleteGroup = (group: Group) => {
-    persist((groups ?? []).filter((other) => other.id !== group.id));
+    changeGroups((current) => current.filter((other) => other.id !== group.id), [group.id]);
     if (draft.editingGroupId === group.id) updateDraft(emptiedDraft(draft));
   };
 
@@ -183,7 +189,7 @@ export function App({
   const saveTypedGroup = ({ name, members, options }: GroupDraft) => {
     if (typedEditor.kind === "edit")
       replaceGroup(withOptions({ ...typedEditor.group, name, members }, options));
-    else persist([...(groups ?? []), { id: newId(), name, members, ...options }]);
+    else changeGroups((current) => [...current, { id: newId(), name, members, ...options }]);
     setTypedEditor({ kind: "closed" });
   };
 

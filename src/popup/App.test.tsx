@@ -161,10 +161,10 @@ describe("App on a pull request", () => {
 
     expect(await screen.findByRole("listitem", { name: "Reviewers" })).toBeTruthy();
     expect(save).toHaveBeenCalledTimes(1);
-    expect(save).toHaveBeenCalledWith([
-      backend,
-      { id: "new-id", name: "Reviewers", members: ["octocat", "acme/backend"] },
-    ]);
+    expect(save).toHaveBeenCalledWith(
+      [backend, { id: "new-id", name: "Reviewers", members: ["octocat", "acme/backend"] }],
+      [],
+    );
     expect(saveDraft).toHaveBeenLastCalledWith(emptyDraft);
   });
 
@@ -210,7 +210,7 @@ describe("App on a pull request", () => {
 
     expect(await screen.findByText("mona, octocat")).toBeTruthy();
     expect(save).toHaveBeenCalledTimes(1);
-    expect(save).toHaveBeenCalledWith([{ id: "g1", name: "Backend", members: ["mona", "octocat"] }]);
+    expect(save).toHaveBeenCalledWith([{ id: "g1", name: "Backend", members: ["mona", "octocat"] }], []);
   });
 
   it("keeps a group member missing from GitHub's list ticked at the top while editing", async () => {
@@ -347,8 +347,8 @@ describe("App on a pull request", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Delete Backend" }));
 
     expect(screen.queryByRole("listitem", { name: "Backend" })).toBeNull();
-    expect(save).toHaveBeenCalledTimes(1);
-    expect(save).toHaveBeenCalledWith([]);
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(save).toHaveBeenCalledWith([], ["g1"]);
   });
 });
 
@@ -393,7 +393,7 @@ describe("App remembering people", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save group" }));
 
     expect(await screen.findByRole("listitem", { name: "Cats" })).toBeTruthy();
-    expect(save).toHaveBeenCalledWith([{ id: "new-id", name: "Cats", members: ["spacecat", "mona"] }]);
+    expect(save).toHaveBeenCalledWith([{ id: "new-id", name: "Cats", members: ["spacecat", "mona"] }], []);
   });
 
   it("narrows remembered people by login or name away from a pull request", async () => {
@@ -450,7 +450,7 @@ describe("App remembering people", () => {
     expect(within(card).getByText("renamed-person").className).toBe("member member-gone");
     fireEvent.click(within(card).getByRole("button", { name: "Remove missing members from Backend" }));
 
-    expect(save).toHaveBeenCalledWith([{ id: "g1", name: "Backend", members: ["mona", "hubot"] }]);
+    expect(save).toHaveBeenCalledWith([{ id: "g1", name: "Backend", members: ["mona", "hubot"] }], []);
     expect(
       within(screen.getByRole("listitem", { name: "Backend" })).queryByText(/no longer on GitHub/),
     ).toBeNull();
@@ -519,10 +519,10 @@ describe("App away from a pull request", () => {
 
     expect(await screen.findByRole("listitem", { name: "Frontend" })).toBeTruthy();
     expect(save).toHaveBeenCalledTimes(1);
-    expect(save).toHaveBeenCalledWith([
-      backend,
-      { id: "new-id", name: "Frontend", members: ["octocat", "hubot"] },
-    ]);
+    expect(save).toHaveBeenCalledWith(
+      [backend, { id: "new-id", name: "Frontend", members: ["octocat", "hubot"] }],
+      [],
+    );
   });
 
   it("names the typed entries that are not GitHub logins and saves nothing", async () => {
@@ -553,7 +553,7 @@ describe("App away from a pull request", () => {
 
     expect(await screen.findByText("mona, octocat")).toBeTruthy();
     expect(save).toHaveBeenCalledTimes(1);
-    expect(save).toHaveBeenCalledWith([{ id: "g1", name: "Backend", members: ["mona", "octocat"] }]);
+    expect(save).toHaveBeenCalledWith([{ id: "g1", name: "Backend", members: ["mona", "octocat"] }], []);
   });
 
   it("keeps the readable groups and says how many could not be read", async () => {

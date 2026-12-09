@@ -43,7 +43,7 @@ describe("App groups linked to repositories", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
-    expect(save).toHaveBeenCalledWith([{ ...platform, repos: ["acme/widgets", "acme-labs/*"] }]);
+    expect(save).toHaveBeenCalledWith([{ ...platform, repos: ["acme/widgets", "acme-labs/*"] }], []);
   });
 
   it("refuses a pattern that is not owner/repo or owner/*", async () => {
@@ -67,7 +67,7 @@ describe("App groups linked to repositories", () => {
     fireEvent.change(screen.getByLabelText("Repositories"), { target: { value: "" } });
     fillGroupForm("Widgets", "linus-qa");
 
-    expect(save).toHaveBeenCalledWith([{ id: "g2", name: "Widgets", members: ["linus-qa"] }]);
+    expect(save).toHaveBeenCalledWith([{ id: "g2", name: "Widgets", members: ["linus-qa"] }], []);
   });
 
   it("saves the repositories typed for a new group", async () => {
@@ -77,8 +77,9 @@ describe("App groups linked to repositories", () => {
     fireEvent.change(screen.getByLabelText("Repositories"), { target: { value: "northwind/docs" } });
     fillGroupForm("Docs site", "joan-ux");
 
-    expect(save).toHaveBeenCalledWith([
-      { id: "new-id", name: "Docs site", members: ["joan-ux"], repos: ["northwind/docs"] },
-    ]);
+    expect(save).toHaveBeenCalledWith(
+      [{ id: "new-id", name: "Docs site", members: ["joan-ux"], repos: ["northwind/docs"] }],
+      [],
+    );
   });
 });

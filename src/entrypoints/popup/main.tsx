@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createRoot } from "react-dom/client";
-import { loadGroups, saveGroups, type StorageArea } from "../../groups/storage";
+import { changesGroups, loadGroups, saveGroups, type StorageArea } from "../../groups/storage";
 import type {
   ListReviewersReply,
   LookUpGroupReply,
@@ -15,7 +15,7 @@ import {
   removeReviewersInTab,
   requestReviewInTab,
 } from "../../popup/activeTab";
-import { App, type DirectoryStore, type DraftStore, type GroupStore } from "../../popup/App";
+import { App, type DirectoryStore, type DraftStore, type WatchedGroupStore } from "../../popup/App";
 import { loadDirectory, saveDirectory } from "../../popup/directory";
 import { loadDraft, saveDraft } from "../../popup/draft";
 import { OpenRequestCounter } from "../../popup/openRequestCounter";
@@ -27,9 +27,16 @@ import "../../popup/popup.css";
 const syncArea: StorageArea = chrome.storage.sync;
 const sessionArea: StorageArea = chrome.storage.session;
 
-const store: GroupStore = {
+const store: WatchedGroupStore = {
   load: () => loadGroups(syncArea),
-  save: (groups) => saveGroups(syncArea, groups),
+  save: (groups, deletedIds) => saveGroups(syncArea, groups, deletedIds),
+  watch: (onChange) => {
+    const listener = (changes: Record<string, chrome.storage.StorageChange>) => {
+      if (changesGroups(Object.keys(changes))) onChange();
+    };
+    chrome.storage.sync.onChanged.addListener(listener);
+    return () => chrome.storage.sync.onChanged.removeListener(listener);
+  },
 };
 
 const drafts: DraftStore = {

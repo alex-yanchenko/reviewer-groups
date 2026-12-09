@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Group } from "./group";
 import {
+  changesGroups,
   GROUP_KEY_PREFIX,
   GROUP_OPTIONS_KEY_PREFIX,
   GROUP_ORDER_KEY,
@@ -185,6 +186,21 @@ describe("group options across releases", () => {
   });
 });
 
+describe("changesGroups", () => {
+  it("tells a change to a group, its options, the order or the old single key from any other change", () => {
+    expect(
+      [
+        `${GROUP_KEY_PREFIX}g1`,
+        `${GROUP_OPTIONS_KEY_PREFIX}g1`,
+        GROUP_ORDER_KEY,
+        LEGACY_GROUPS_KEY,
+        "draft",
+        "groupOrderBackup",
+      ].map((key) => changesGroups([key])),
+    ).toEqual([true, true, true, true, false, false]);
+  });
+});
+
 describe("saveGroups", () => {
   it("writes the order and one key per group, then removes keys of deleted groups and the old single key", async () => {
     const { area, set, remove } = buildArea({
@@ -194,7 +210,7 @@ describe("saveGroups", () => {
       [LEGACY_GROUPS_KEY]: [backend],
     });
 
-    await saveGroups(area, [backend, frontend]);
+    await saveGroups(area, [backend, frontend], ["gone"]);
 
     expect(set).toHaveBeenCalledTimes(1);
     expect(set).toHaveBeenCalledWith({
@@ -236,13 +252,51 @@ describe("saveGroups", () => {
       [`${GROUP_OPTIONS_KEY_PREFIX}g2`]: { ask: 1 },
     });
 
-    await saveGroups(area, [backend]);
+    await saveGroups(area, [backend], ["g2"]);
 
     expect(remove).toHaveBeenCalledWith([
       `${GROUP_OPTIONS_KEY_PREFIX}g1`,
       `${GROUP_KEY_PREFIX}g2`,
       `${GROUP_OPTIONS_KEY_PREFIX}g2`,
     ]);
+  });
+
+  it("keeps a group another device saved after this one loaded, when reordering the groups it knows", async () => {
+    const fromAnotherDevice: Group = { id: "remote", name: "Mobile", members: ["ada-park"] };
+    const { area, set, remove } = buildArea({
+      [GROUP_ORDER_KEY]: ["g1", "g2", "remote"],
+      [`${GROUP_KEY_PREFIX}g1`]: backend,
+      [`${GROUP_KEY_PREFIX}g2`]: frontend,
+      [`${GROUP_KEY_PREFIX}remote`]: fromAnotherDevice,
+      [`${GROUP_OPTIONS_KEY_PREFIX}remote`]: { ask: 1 },
+    });
+
+    await saveGroups(area, [frontend, backend]);
+
+    expect(set).toHaveBeenCalledWith({
+      [GROUP_ORDER_KEY]: ["g2", "g1", "remote"],
+      [`${GROUP_KEY_PREFIX}g2`]: frontend,
+      [`${GROUP_KEY_PREFIX}g1`]: backend,
+    });
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it("deletes only the group deleted in this save, never one it did not load", async () => {
+    const fromAnotherDevice: Group = { id: "remote", name: "Mobile", members: ["ada-park"] };
+    const { area, set, remove } = buildArea({
+      [GROUP_ORDER_KEY]: ["g1", "remote", "g2"],
+      [`${GROUP_KEY_PREFIX}g1`]: backend,
+      [`${GROUP_KEY_PREFIX}remote`]: fromAnotherDevice,
+      [`${GROUP_KEY_PREFIX}g2`]: frontend,
+    });
+
+    await saveGroups(area, [{ ...backend, name: "Backend team" }], ["g2"]);
+
+    expect(set).toHaveBeenCalledWith({
+      [GROUP_ORDER_KEY]: ["g1", "remote"],
+      [`${GROUP_KEY_PREFIX}g1`]: { ...backend, name: "Backend team" },
+    });
+    expect(remove).toHaveBeenCalledWith([`${GROUP_KEY_PREFIX}g2`]);
   });
 
   it("keeps a stored group it cannot read, with its options, instead of deleting it", async () => {

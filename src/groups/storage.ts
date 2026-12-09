@@ -21,6 +21,15 @@ export interface StoredGroups {
 const groupOrderSchema = z.array(z.string());
 const legacyGroupsSchema = z.array(z.unknown());
 
+export const changesGroups = (changedKeys: readonly string[]): boolean =>
+  changedKeys.some(
+    (key) =>
+      key === GROUP_ORDER_KEY ||
+      key === LEGACY_GROUPS_KEY ||
+      key.startsWith(GROUP_KEY_PREFIX) ||
+      key.startsWith(GROUP_OPTIONS_KEY_PREFIX),
+  );
+
 const groupKey = (id: string) => `${GROUP_KEY_PREFIX}${id}`;
 const optionsKey = (id: string) => `${GROUP_OPTIONS_KEY_PREFIX}${id}`;
 
@@ -65,12 +74,13 @@ export const loadGroups = async (area: StorageArea): Promise<StoredGroups> => {
   return { groups, unreadable: unreadableNames.length, unreadableNames };
 };
 
-const unreadableStoredIds = (stored: Record<string, unknown>, saving: Set<string>): string[] =>
+const storedIdsNotInThisSave = (
+  stored: Record<string, unknown>,
+  saving: Set<string>,
+  deleted: Set<string>,
+): string[] =>
   (storedOrder(stored) ?? []).filter(
-    (id) =>
-      !saving.has(id) &&
-      stored[groupKey(id)] !== undefined &&
-      readStoredGroup(stored[groupKey(id)]) === undefined,
+    (id) => !saving.has(id) && !deleted.has(id) && stored[groupKey(id)] !== undefined,
   );
 
 const groupItems = (group: Group, stored: Record<string, unknown>): [string, unknown][] => {
@@ -123,25 +133,33 @@ const checkSyncQuota = (stored: Record<string, unknown>, items: Record<string, u
   if (bytes > SYNC_QUOTA_BYTES) throw new SyncQuotaError(bytes);
 };
 
-export const saveGroups = async (area: StorageArea, groups: Group[]): Promise<void> => {
+const keysToRemove = (
+  stored: Record<string, unknown>,
+  items: Record<string, unknown>,
+  groups: Group[],
+  deleted: Set<string>,
+): string[] => {
+  const optionsCleared = groups.map((group) => optionsKey(group.id)).filter((key) => !(key in items));
+  const ofDeletedGroups = [...deleted].flatMap((id) => [groupKey(id), optionsKey(id)]);
+  const candidates = new Set([...optionsCleared, ...ofDeletedGroups, LEGACY_GROUPS_KEY]);
+  return Object.keys(stored).filter((key) => candidates.has(key));
+};
+
+export const saveGroups = async (
+  area: StorageArea,
+  groups: Group[],
+  deletedIds: readonly string[] = [],
+): Promise<void> => {
   const stored = await area.get(null);
   const saving = new Set(groups.map((group) => group.id));
-  const keptIds = [...groups.map((group) => group.id), ...unreadableStoredIds(stored, saving)];
+  const deleted = new Set(deletedIds.filter((id) => !saving.has(id)));
+  const keptIds = [...saving, ...storedIdsNotInThisSave(stored, saving, deleted)];
   const items: Record<string, unknown> = {
     [GROUP_ORDER_KEY]: keptIds,
     ...Object.fromEntries(groups.flatMap((group) => groupItems(group, stored))),
   };
   checkSyncQuota(stored, items, groups);
   await area.set(items);
-  const keptKeys = new Set([
-    ...Object.keys(items),
-    ...keptIds.filter((id) => !saving.has(id)).flatMap((id) => [groupKey(id), optionsKey(id)]),
-  ]);
-  const leftOver = Object.keys(stored).filter(
-    (key) =>
-      ((key.startsWith(GROUP_KEY_PREFIX) || key.startsWith(GROUP_OPTIONS_KEY_PREFIX)) &&
-        !keptKeys.has(key)) ||
-      key === LEGACY_GROUPS_KEY,
-  );
+  const leftOver = keysToRemove(stored, items, groups, deleted);
   if (leftOver.length > 0) await area.remove(leftOver);
 };

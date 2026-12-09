@@ -11,6 +11,7 @@
     "dev": "wxt",
     "package": "wxt zip",
     "screenshots": "node screenshots/capture.mjs",
+    "check:layout": "node screenshots/layout.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "format": "prettier --write .",

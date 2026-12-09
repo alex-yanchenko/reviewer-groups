@@ -80,7 +80,11 @@ export function Tabs({
   );
 }
 
-export const tabPanelProps = (tab: PopupTab) => ({
+export type TabPanel = { id: string; role: "tabpanel"; "aria-labelledby": string } | Record<string, never>;
+
+export const NOT_A_TAB: TabPanel = {};
+
+export const tabPanelProps = (tab: PopupTab): TabPanel => ({
   id: panelId(tab),
   role: "tabpanel",
   "aria-labelledby": tabId(tab),

@@ -119,6 +119,18 @@ describe("App group menu", () => {
     expect([heightBefore, whileOpen, popupRoot().style.minHeight]).toEqual(["", ["194px", "334px"], ""]);
   });
 
+  it("opens upward and gives the height back when Chrome stops the window short of it, as at 150% zoom", async () => {
+    const innerHeight = vi.spyOn(window, "innerHeight", "get").mockReturnValue(200);
+    roomBelowTheButtonOf(190, 140);
+    renderApp({ groups: [payments], pullRequest: null });
+
+    await openMenu("Payments");
+    innerHeight.mockReturnValue(300);
+    fireEvent(window, new Event("resize"));
+
+    expect([screen.getByRole("menu").style.top, popupRoot().style.minHeight]).toEqual(["20px", ""]);
+  });
+
   it("gives a short popup the height the delete confirmation needs too", async () => {
     vi.spyOn(window, "innerHeight", "get").mockReturnValue(200);
     roomBelowTheButtonOf(190, 90);

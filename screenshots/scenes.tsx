@@ -1,50 +1,23 @@
-import { QueryClientProvider } from "@tanstack/react-query";
-import pWaitFor from "p-wait-for";
 import { createRoot } from "react-dom/client";
 import type { Group } from "../src/groups/group";
-import type { StorageArea } from "../src/groups/storage";
-import type {
-  ListReviewersReply,
-  LookUpGroupReply,
-  RequestReviewReply,
-  ReviewerCandidate,
-  ReviewState,
-} from "../src/messages";
-import { App } from "../src/popup/App";
-import { EMPTY_DIRECTORY } from "../src/popup/directory";
+import type { RequestReviewReply } from "../src/messages";
 import { EMPTY_DRAFT, type Draft } from "../src/popup/draft";
 import { editOf } from "../src/popup/groupSettings";
 import type { PopupTab } from "../src/popup/lastTab";
-import { OpenRequestCounter } from "../src/popup/openRequestCounter";
-import { NO_TICKS, pullRequestMemory, type Ticks } from "../src/popup/pullRequestMemory";
-import { createPopupQueryClient } from "../src/popup/queryClient";
+import { NO_TICKS, type Ticks } from "../src/popup/pullRequestMemory";
 import "../src/popup/popup.css";
+import {
+  FakePopup,
+  group,
+  PULL_REQUEST,
+  settle,
+  typeInto,
+  waitForButton,
+  waitForInput,
+  waitForText,
+  type Person,
+} from "./fakePopup";
 import "./scenes.css";
-
-const PULL_REQUEST = "northwind/storefront#482";
-
-interface Person {
-  login: string;
-  name: string;
-  color: string;
-  requested?: boolean;
-  review?: ReviewState;
-}
-
-const avatarFor = ({ login, name, color }: Person): string => {
-  const team = login.includes("/");
-  const initials = name
-    .split(" ")
-    .map((word) => word[0] ?? "")
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
-  const shape = team
-    ? `<rect width="40" height="40" rx="8" fill="${color}"/>`
-    : `<circle cx="20" cy="20" r="20" fill="${color}"/>`;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">${shape}<text x="20" y="25" text-anchor="middle" font-family="Helvetica,Arial,sans-serif" font-size="15" font-weight="600" fill="#fff">${initials}</text></svg>`;
-  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
-};
 
 const onThePullRequest: Person[] = [
   { login: "leo-martins", name: "Leo Martins", color: "#9a6700", requested: true },
@@ -57,47 +30,6 @@ const onThePullRequest: Person[] = [
   { login: "ada-park", name: "Ada Park", color: "#cf222e" },
   { login: "northwind/frontend", name: "Frontend team", color: "#57606a" },
 ];
-
-const toCandidate = (person: Person): ReviewerCandidate => ({
-  login: person.login,
-  description: person.name,
-  avatarUrl: avatarFor(person),
-  available: true,
-  reviewState: person.review ?? null,
-  team: person.login.includes("/"),
-  requested: person.requested ?? false,
-});
-
-const listReviewers = (query: string): Promise<ListReviewersReply> => {
-  const needle = query.toLowerCase();
-  const found = onThePullRequest.filter(
-    (person) => person.login.includes(needle) || person.name.toLowerCase().includes(needle),
-  );
-  return Promise.resolve({
-    ok: true,
-    candidates: found.map(toCandidate),
-    reviewed: onThePullRequest.flatMap(({ login, review }) =>
-      review === undefined ? [] : [{ login, reviewState: review, requested: false }],
-    ),
-  });
-};
-
-const lookUpGroup = (members: string[]): Promise<LookUpGroupReply> =>
-  Promise.resolve({
-    ok: true,
-    author: null,
-    members: members.map((member) => {
-      const person = onThePullRequest.find(({ login }) => login === member);
-      return { member, candidate: person === undefined ? null : toCandidate(person) };
-    }),
-  });
-
-const group = (id: string, name: string, members: string[], options: Partial<Group> = {}): Group => ({
-  id,
-  name,
-  members,
-  ...options,
-});
 
 const groups: Group[] = [
   group(
@@ -147,43 +79,6 @@ const requestReview = (): Promise<RequestReviewReply> =>
     },
   });
 
-class SceneElementMissingError extends Error {
-  override readonly name = "SceneElementMissingError";
-  constructor(elementName: string) {
-    super(`The scene never showed "${elementName}".`);
-  }
-}
-
-const findButton = (name: string) =>
-  [...document.querySelectorAll("button")].find(
-    (button) => button.textContent === name || button.getAttribute("aria-label") === name,
-  );
-
-const waitForButton = async (name: string): Promise<HTMLButtonElement> => {
-  await pWaitFor(() => findButton(name) !== undefined, { interval: 20, timeout: 3000 });
-  const button = findButton(name);
-  if (button === undefined) throw new SceneElementMissingError(name);
-  return button;
-};
-
-const waitForText = (text: string) =>
-  pWaitFor(() => document.body.textContent?.includes(text) ?? false, { interval: 20, timeout: 3000 });
-
-const typeInto = (input: HTMLInputElement, value: string) => {
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, value);
-  input.dispatchEvent(new Event("input", { bubbles: true }));
-};
-
-const waitForInput = async (label: string): Promise<HTMLInputElement> => {
-  const find = () => document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
-  await pWaitFor(() => find() !== null, { interval: 20, timeout: 3000 });
-  const input = find();
-  if (input === null) throw new SceneElementMissingError(label);
-  return input;
-};
-
-const settle = () => new Promise((resolve) => setTimeout(resolve, 400));
-
 const openRequestsByLogin: Record<string, number> = {
   "river-chen": 2,
   "priya-nair": 5,
@@ -193,9 +88,6 @@ const openRequestsByLogin: Record<string, number> = {
   "leo-martins": 4,
   "tomas-marin": 1,
 };
-
-const countOpenRequests = (login: string) =>
-  Promise.resolve({ ok: true as const, count: openRequestsByLogin[login] ?? 0 });
 
 interface Scene {
   title: string;
@@ -276,21 +168,8 @@ const socialScene: Scene = {
   caption: "Request GitHub pull request reviews from saved groups. No token, no setup.",
 };
 
-const memoryArea = (initial: Record<string, unknown>): StorageArea => {
-  const stored = { ...initial };
-  return {
-    get: (key) => Promise.resolve(key === null ? { ...stored } : { [key]: stored[key] }),
-    set: (items) => {
-      Object.assign(stored, items);
-      return Promise.resolve();
-    },
-    remove: () => Promise.resolve(),
-  };
-};
-
 const renderScene = async (root: HTMLElement, scene: Scene, layout: "store" | "social") => {
   document.body.classList.add(layout);
-  const queryClient = createPopupQueryClient();
   createRoot(root).render(
     <div className="stage">
       <section className="pitch">
@@ -300,48 +179,16 @@ const renderScene = async (root: HTMLElement, scene: Scene, layout: "store" | "s
         {layout === "social" && <p className="repo">github.com/alex-yanchenko/reviewer-groups</p>}
       </section>
       <section className="window">
-        <QueryClientProvider client={queryClient}>
-          <App
-            store={{
-              load: () => Promise.resolve({ groups, unreadable: 0, unreadableNames: [] }),
-              save: () => Promise.resolve(),
-              watch: () => () => undefined,
-            }}
-            drafts={{ load: () => Promise.resolve(scene.draft), save: () => Promise.resolve() }}
-            directory={{ load: () => Promise.resolve(EMPTY_DIRECTORY), save: () => Promise.resolve() }}
-            repoOrders={{
-              load: () => Promise.resolve([]),
-              save: () => Promise.resolve(),
-              watch: () => () => undefined,
-            }}
-            memory={pullRequestMemory(memoryArea({ [`ticks:${PULL_REQUEST}`]: scene.ticks }))}
-            lastTab={{ load: () => Promise.resolve(scene.tab), save: () => Promise.resolve() }}
-            requestReview={requestReview}
-            listReviewers={listReviewers}
-            lookUpGroup={lookUpGroup}
-            rotation={{
-              load: () => Promise.resolve({}),
-              record: () => Promise.resolve({}),
-              restore: () => Promise.resolve(),
-            }}
-            openOptions={() => undefined}
-            removeReviewers={(members) =>
-              Promise.resolve({
-                ok: true,
-                outcome: { removed: members, notRequested: [], unconfirmed: [], dropped: [] },
-              })
-            }
-            openRequests={
-              new OpenRequestCounter({
-                countInTab: countOpenRequests,
-                area: { get: () => Promise.resolve({}), set: () => Promise.resolve() },
-                queryClient,
-              })
-            }
-            newId={() => "demo"}
-            pullRequest={PULL_REQUEST}
-          />
-        </QueryClientProvider>
+        <FakePopup
+          pullRequest={PULL_REQUEST}
+          people={onThePullRequest}
+          stored={{ groups, unreadable: 0, unreadableNames: [] }}
+          tab={scene.tab}
+          ticks={scene.ticks}
+          draft={scene.draft}
+          openRequests={openRequestsByLogin}
+          requestReview={requestReview}
+        />
       </section>
     </div>,
   );

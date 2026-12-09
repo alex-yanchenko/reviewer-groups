@@ -27,7 +27,7 @@ import type { RotationStore } from "./rotation";
 import { rankSearchResults } from "./searchResults";
 import { isTicked, toggleLogin } from "./selection";
 import { SelectionFooter } from "./SelectionFooter";
-import { tabPanelProps, Tabs } from "./Tabs";
+import { NOT_A_TAB, tabPanelProps, Tabs, type TabPanel } from "./Tabs";
 import { useGroupEditing } from "./useGroupEditing";
 import { useGroupsView } from "./useGroupsView";
 import { useOpenRequestCounts } from "./useOpenRequestCounts";
@@ -259,8 +259,9 @@ export function App(props: AppProps) {
     onEdit: editor.startEdit,
     onDelete: editor.deleteGroup,
   });
-  const groupsTab = (
+  const groupsTab = (panel: TabPanel) => (
     <GroupsTab
+      panel={panel}
       groups={groups}
       repository={repository}
       repoOrderIds={repoOrder.ids}
@@ -299,7 +300,7 @@ export function App(props: AppProps) {
               <span>Open a pull request to request reviews.</span>
               <small>You can still arrange, edit and create groups here.</small>
             </p>
-            {groupsTab}
+            {groupsTab(NOT_A_TAB)}
           </>
         )}
         {strip}
@@ -333,8 +334,9 @@ export function App(props: AppProps) {
       {reviewers.error}
     </p>
   );
-  const people = (
+  const people = (panel: TabPanel) => (
     <PeopleList
+      panel={panel}
       found={found}
       directory={saved.directory}
       ticked={ticks.people}
@@ -355,16 +357,12 @@ export function App(props: AppProps) {
       {!firstRun && <Tabs tab={tab} groupCount={groups.length} onChoose={chooseTab} />}
       {readProblem}
       {showingGroups ? (
-        <div className="tab-panel" {...tabPanelProps("groups")}>
-          {groupsTab}
-        </div>
+        groupsTab(tabPanelProps("groups"))
       ) : (
-        <div className="tab-panel" {...(firstRun ? {} : tabPanelProps("people"))}>
-          <div className="scroll">
-            {firstRun && <FirstRunIntro onPullRequest onNewGroup={() => editor.startNew()} />}
-            {people}
-          </div>
-        </div>
+        <>
+          {firstRun && <FirstRunIntro onPullRequest onNewGroup={() => editor.startNew()} />}
+          {people(firstRun ? NOT_A_TAB : tabPanelProps("people"))}
+        </>
       )}
       {strip}
       <SelectionFooter

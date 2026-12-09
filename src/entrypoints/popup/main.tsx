@@ -17,6 +17,7 @@ import {
 import { App } from "../../popup/App";
 import { readLastRequestInTab } from "../../popup/lastRequest";
 import { OpenRequestCounter } from "../../popup/openRequestCounter";
+import { keepPopupWithinWindow } from "../../popup/popupHeight";
 import { pullRequestMemory } from "../../popup/pullRequestMemory";
 import { createPopupQueryClient } from "../../popup/queryClient";
 import { rotationStore } from "../../popup/rotation";
@@ -78,4 +79,5 @@ const mount = async () => {
   );
 };
 
+keepPopupWithinWindow(window);
 void mount();

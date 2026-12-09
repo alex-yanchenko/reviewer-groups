@@ -3,6 +3,7 @@ import { isGone, rememberedPerson, type Directory } from "./directory";
 import { Face } from "./Face";
 import { SearchIcon } from "./icons";
 import type { CountSnapshot } from "./openRequestCounter";
+import type { TabPanel } from "./Tabs";
 
 const loginKey = (login: string) => login.toLowerCase();
 
@@ -99,6 +100,7 @@ function PersonRow({
 }
 
 export function PeopleList({
+  panel,
   found,
   directory,
   ticked,
@@ -108,6 +110,7 @@ export function PeopleList({
   onSearch,
   onToggle,
 }: {
+  panel: TabPanel;
   found: ReviewerCandidate[];
   directory: Directory;
   ticked: string[];
@@ -135,22 +138,24 @@ export function PeopleList({
           {problem}
         </p>
       )}
-      <ul className="people" aria-label="People">
-        {rowsFor(found, ticked, directory).map((person) => (
-          <PersonRow
-            key={loginKey(person.login)}
-            person={person}
-            ticked={tickedKeys.has(loginKey(person.login))}
-            gone={isGone(directory, person.login)}
-            openRequests={counts.counts[loginKey(person.login)]}
-            onToggle={() => onToggle(person.login)}
-          />
-        ))}
-      </ul>
-      {counts.problem && <p className="note">{counts.problem}</p>}
-      {found.length === 0 && search.trim().length > 0 && (
-        <p className="section-empty">Nobody matches “{search.trim()}”.</p>
-      )}
+      <div className="scroll" {...panel}>
+        <ul className="people" aria-label="People">
+          {rowsFor(found, ticked, directory).map((person) => (
+            <PersonRow
+              key={loginKey(person.login)}
+              person={person}
+              ticked={tickedKeys.has(loginKey(person.login))}
+              gone={isGone(directory, person.login)}
+              openRequests={counts.counts[loginKey(person.login)]}
+              onToggle={() => onToggle(person.login)}
+            />
+          ))}
+        </ul>
+        {counts.problem && <p className="note">{counts.problem}</p>}
+        {found.length === 0 && search.trim().length > 0 && (
+          <p className="section-empty">Nobody matches “{search.trim()}”.</p>
+        )}
+      </div>
     </>
   );
 }

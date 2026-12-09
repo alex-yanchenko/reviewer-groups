@@ -19,7 +19,11 @@ export function MessageStrip({
   if (working.length > 0) {
     return (
       <div className="strip strip-running" role="status">
-        <span className="strip-text">{working}</span>
+        <span className="strip-text">
+          <span className="strip-headline" title={working}>
+            {working}
+          </span>
+        </span>
       </div>
     );
   }
@@ -27,11 +31,15 @@ export function MessageStrip({
   return (
     <div className={`strip strip-${message.tone}`} role="status">
       <span className="strip-text">
-        <span className="strip-headline">{message.headline}</span>
+        <span className="strip-headline" title={message.headline}>
+          {message.headline}
+        </span>
         {message.details && (
           <details className="strip-more">
             <summary>Details</summary>
-            <small className="strip-details">{message.details}</small>
+            <small className="strip-details" title={message.details}>
+              {message.details}
+            </small>
           </details>
         )}
       </span>

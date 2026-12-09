@@ -6,10 +6,12 @@ import type { Directory } from "./directory";
 import { GroupSection, type GroupRowHandlers } from "./GroupSection";
 import { SearchIcon } from "./icons";
 import { RepositoryListEditor } from "./RepositoryListEditor";
+import type { TabPanel } from "./Tabs";
 import type { GroupsView } from "./useGroupsView";
 import { useAutoScroll } from "./useSortableRows";
 
 export interface GroupsTabProps {
+  panel: TabPanel;
   groups: Group[];
   repository: string | null;
   repoOrderIds: string[];
@@ -99,40 +101,43 @@ export function GroupsTab(props: GroupsTabProps) {
   }, [scroll]);
 
   return (
-    <div
-      className="scroll"
-      ref={scrollArea}
-      onScroll={(event) => scroll.remember(event.currentTarget.scrollTop)}
-    >
+    <>
       <GroupFilter filter={filter} onFilter={setFilter} />
-      {repository !== null && editingList ? (
-        <RepositoryListEditor
-          groups={groups.filter(matchesFilter(filter))}
-          repository={repository}
-          onToggle={props.onLinkRepository}
-          onDone={() => setEditingList(false)}
-        />
-      ) : repository !== null ? (
-        <RepositorySections
-          props={props}
-          repository={repository}
-          filter={filter}
-          onEditList={() => setEditingList(true)}
-        />
-      ) : (
-        <GroupSection
-          title="Groups"
-          link={{ label: "New group", onClick: props.onNewGroup }}
-          section="all"
-          order={ids(groups)}
-          shown={groups.filter(matchesFilter(filter))}
-          emptyText="No group matches."
-          directory={props.directory}
-          canRequest={props.canRequest}
-          handlers={props.handlers}
-          onReorder={props.onReorderGroups}
-        />
-      )}
-    </div>
+      <div
+        className="scroll"
+        {...props.panel}
+        ref={scrollArea}
+        onScroll={(event) => scroll.remember(event.currentTarget.scrollTop)}
+      >
+        {repository !== null && editingList ? (
+          <RepositoryListEditor
+            groups={groups.filter(matchesFilter(filter))}
+            repository={repository}
+            onToggle={props.onLinkRepository}
+            onDone={() => setEditingList(false)}
+          />
+        ) : repository !== null ? (
+          <RepositorySections
+            props={props}
+            repository={repository}
+            filter={filter}
+            onEditList={() => setEditingList(true)}
+          />
+        ) : (
+          <GroupSection
+            title="Groups"
+            link={{ label: "New group", onClick: props.onNewGroup }}
+            section="all"
+            order={ids(groups)}
+            shown={groups.filter(matchesFilter(filter))}
+            emptyText="No group matches."
+            directory={props.directory}
+            canRequest={props.canRequest}
+            handlers={props.handlers}
+            onReorder={props.onReorderGroups}
+          />
+        )}
+      </div>
+    </>
   );
 }

@@ -1,5 +1,7 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { describeReviewLeft, type ReviewLeft } from "../messages";
+import { ClampedNames, runsAsSpans } from "./ClampedNames";
+import type { NameRun } from "./nameList";
 import {
   describeSelection,
   reRequestChoices,
@@ -25,55 +27,104 @@ const summaryOf = (selection: Selection, plan: SelectionPlan): string =>
     ? `${selection.people.length} already requested here`
     : describeSelection(selection);
 
+const TWO_SUMMARY_LINES = 50;
+
+const TWO_FOOTER_LINES = 100;
+
+const TWO_BOX_LINES = 90;
+
+const nameRun = (logins: readonly string[], words: Partial<NameRun> = {}): NameRun => ({
+  before: "",
+  names: logins,
+  after: "",
+  separator: ", ",
+  ...words,
+});
+
+const whoIsAskedRuns = (plan: SelectionPlan): NameRun[] => {
+  const nobodyNew =
+    plan.fixedNew.length === 0 && plan.asks.length === 0 && plan.reRequestedByName.length === 0;
+  const listed = [
+    nameRun(plan.fixedNew),
+    nameRun(plan.reRequestedByName.map(describeReviewLeft), { before: "re-requests " }),
+    nameRun(plan.alreadyRequested, { after: " already requested" }),
+    nameRun(
+      plan.asks.map(({ group, room }) => `+${room} from ${group.name}`),
+      { after: ", picked by review load when sent" },
+    ),
+  ].filter((run) => run.names.length > 0);
+  return nobodyNew ? [nameRun([], { before: "Nobody new to add" }), ...listed] : listed;
+};
+
+function SelectionSummary({ selection, plan }: { selection: Selection; plan: SelectionPlan }) {
+  const groupNames = nameRun(
+    selection.groups.map((group) => group.name),
+    { separator: " + " },
+  );
+  return (
+    <span className="footer-summary">
+      {selection.people.length === 0 ? (
+        <ClampedNames runs={[groupNames]} budget={TWO_SUMMARY_LINES} render={runsAsSpans} />
+      ) : (
+        summaryOf(selection, plan)
+      )}
+    </span>
+  );
+}
+
 function WhoIsAsked({ plan }: { plan: SelectionPlan }) {
-  const names = plan.fixedNew.join(", ");
   return (
     <p className="footer-who">
-      {names.length > 0 && <span>{names}</span>}
-      {names.length === 0 && plan.asks.length === 0 && plan.reRequestedByName.length === 0 && (
-        <span>Nobody new to add</span>
-      )}
-      {plan.reRequestedByName.length > 0 && (
-        <span> · re-requests {plan.reRequestedByName.map(describeReviewLeft).join(", ")}</span>
-      )}
-      {plan.alreadyRequested.length > 0 && (
-        <span> · {plan.alreadyRequested.join(", ")} already requested</span>
-      )}
-      {plan.asks.map(({ group, room }) => (
-        <span key={group.id} className="footer-ask">
-          +{room} from {group.name}, picked by review load when sent
-        </span>
-      ))}
+      <ClampedNames runs={whoIsAskedRuns(plan)} budget={TWO_FOOTER_LINES} render={runsAsSpans} />
     </p>
   );
 }
 
 function ReRequestBox({
   label,
-  names,
+  logins,
   checked,
   onChange,
 }: {
   label: string;
-  names: string[];
+  logins: string[];
   checked: boolean;
   onChange: (checked: boolean) => void;
 }) {
-  if (names.length === 0) return null;
+  const id = useId();
+  if (logins.length === 0) return null;
   return (
-    <label className="footer-box">
-      <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} />
+    <div className="footer-box">
+      <input
+        id={id}
+        type="checkbox"
+        aria-label={`${label} ${logins.join(", ")}`}
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+      />
       <span>
-        {label} <b>{names.join(", ")}</b>
+        <ClampedNames
+          runs={[nameRun(logins, { before: `${label} ` })]}
+          budget={TWO_BOX_LINES}
+          render={([shown]) => (
+            <label htmlFor={id}>
+              {label} <b>{shown?.names.join(", ")}</b>
+            </label>
+          )}
+        />
       </span>
-    </label>
+    </div>
   );
 }
 
 const loginsOf = (reviews: ReviewLeft[]) => reviews.map(({ login }) => login);
 
-const onTopOf = (asks: AskRoom[]) =>
-  `Re-requests come on top of ${asks.map(({ group }) => `the ${group.ask} ${group.name} asks`).join(" and ")}.`;
+const onTopOfRuns = (asks: AskRoom[]): NameRun[] => [
+  nameRun(
+    asks.map(({ group }) => `the ${group.ask} ${group.name} asks`),
+    { before: "Re-requests come on top of ", separator: " and ", after: "." },
+  ),
+];
 
 const UNTICKED_BOXES = { others: false, approvers: false };
 
@@ -120,7 +171,7 @@ export function SelectionFooter({
       ) : (
         <>
           <div className="footer-line">
-            <span className="footer-summary">{summaryOf(selection, plan)}</span>
+            <SelectionSummary selection={selection} plan={plan} />
             <button type="button" className="link-button" onClick={actions.onClear}>
               Clear
             </button>
@@ -148,18 +199,20 @@ export function SelectionFooter({
           <WhoIsAsked plan={plan} />
           <ReRequestBox
             label="Also re-request"
-            names={others.map(describeReviewLeft)}
+            logins={others.map(describeReviewLeft)}
             checked={reRequestOthers}
             onChange={tickBox("others")}
           />
           <ReRequestBox
             label="Also re-request approver"
-            names={loginsOf(approvers)}
+            logins={loginsOf(approvers)}
             checked={reRequestApprovers}
             onChange={tickBox("approvers")}
           />
           {plan.asks.length > 0 && plan.reviewed.length > 0 && (
-            <p className="footer-note">{onTopOf(plan.asks)}</p>
+            <p className="footer-note">
+              <ClampedNames runs={onTopOfRuns(plan.asks)} budget={TWO_FOOTER_LINES} render={runsAsSpans} />
+            </p>
           )}
         </>
       )}

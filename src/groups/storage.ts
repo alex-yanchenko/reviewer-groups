@@ -69,18 +69,24 @@ const notListedIn = (listed: readonly string[], ids: readonly string[]): string[
   return ids.filter((id) => !known.has(id));
 };
 
+const hasGroupKey = (stored: Record<string, unknown>, id: string): boolean =>
+  stored[groupKey(id)] !== undefined;
+
+const keylessOrderIds = (stored: Record<string, unknown>): ReadonlySet<string> =>
+  new Set((storedOrder(stored) ?? []).filter((id) => !hasGroupKey(stored, id)));
+
 const readEveryGroup = (stored: Record<string, unknown>): ReadEntry[] => {
   const order = storedOrder(stored);
   const legacy = legacyGroupsSchema.safeParse(stored[LEGACY_GROUPS_KEY]);
   if (order === undefined && legacy.success) return legacy.data.map(readLegacyGroup);
-  const listed = order ?? [];
+  const listed = (order ?? []).filter((id) => hasGroupKey(stored, id));
   return [...listed, ...notListedIn(listed, storedGroupIds(stored))].map((id) =>
     readOrderedGroup(stored, id),
   );
 };
 
-export const loadGroups = async (area: StorageArea): Promise<StoredGroups> => {
-  const entries = readEveryGroup(await area.get(null));
+const readGroups = (stored: Record<string, unknown>): StoredGroups => {
+  const entries = readEveryGroup(stored);
   const groups = entries.flatMap((entry) => ("group" in entry ? [entry.group] : []));
   const unreadableNames = entries.flatMap((entry) =>
     "unreadableName" in entry ? [entry.unreadableName] : [],
@@ -88,16 +94,26 @@ export const loadGroups = async (area: StorageArea): Promise<StoredGroups> => {
   return { groups, unreadable: unreadableNames.length, unreadableNames };
 };
 
+export const loadGroups = async (area: StorageArea): Promise<StoredGroups> =>
+  readGroups(await area.get(null));
+
+const NOTHING_KEYLESS: ReadonlySet<string> = new Set();
+
 const orderAfterSave = (
   stored: Record<string, unknown>,
   groups: readonly Group[],
   written: ReadonlySet<string>,
   deleted: ReadonlySet<string>,
+  keylessWhenLoaded: ReadonlySet<string>,
 ): string[] => {
+  const inStoredOrder = new Set(storedOrder(stored) ?? []);
+  const waitsForItsKey = (id: string) => inStoredOrder.has(id) && !keylessWhenLoaded.has(id);
   const listed = groups
     .map((group) => group.id)
-    .filter((id) => written.has(id) || stored[groupKey(id)] !== undefined);
-  const fromStoredOrder = notListedIn(listed, storedOrder(stored) ?? []).filter((id) => !deleted.has(id));
+    .filter((id) => written.has(id) || hasGroupKey(stored, id) || waitsForItsKey(id));
+  const fromStoredOrder = notListedIn(listed, storedOrder(stored) ?? []).filter(
+    (id) => !deleted.has(id) && (hasGroupKey(stored, id) || !keylessWhenLoaded.has(id)),
+  );
   const known = [...listed, ...fromStoredOrder];
   const unlisted = notListedIn(known, storedGroupIds(stored)).filter((id) => !deleted.has(id));
   return [...known, ...unlisted];
@@ -177,55 +193,88 @@ const checkSyncQuota = (stored: Record<string, unknown>, items: Record<string, u
   checkSyncTotals(stored, items);
 };
 
-const keysToRemove = (
+const keysOfDeletedGroups = (stored: Record<string, unknown>, deleted: ReadonlySet<string>): string[] => {
+  const candidates = new Set([...deleted].flatMap((id) => [groupKey(id), optionsKey(id)]));
+  return Object.keys(stored).filter((key) => candidates.has(key));
+};
+
+const keysLeftOverByTheWrite = (
   stored: Record<string, unknown>,
   items: Record<string, unknown>,
   groups: Group[],
-  deleted: Set<string>,
 ): string[] => {
   const optionsCleared = groups.map((group) => optionsKey(group.id)).filter((key) => !(key in items));
-  const ofDeletedGroups = [...deleted].flatMap((id) => [groupKey(id), optionsKey(id)]);
-  const candidates = new Set([...optionsCleared, ...ofDeletedGroups, LEGACY_GROUPS_KEY]);
+  const candidates = new Set([...optionsCleared, LEGACY_GROUPS_KEY]);
   return Object.keys(stored).filter((key) => candidates.has(key));
 };
 
 const nothingStoredAsIs = (): boolean => false;
 
-export const saveGroups = async (
+const writeGroups = async (
   area: StorageArea,
   groups: Group[],
-  deletedIds: readonly string[] = [],
-  isStoredAsIs: (group: Group) => boolean = nothingStoredAsIs,
-): Promise<void> => {
+  deletedIds: readonly string[],
+  isStoredAsIs: (group: Group) => boolean,
+  keylessWhenLoaded: ReadonlySet<string>,
+): Promise<ReadonlySet<string>> => {
   const stored = await area.get(null);
   const saving = new Set(groups.map((group) => group.id));
   const deleted = new Set(deletedIds.filter((id) => !saving.has(id)));
   const writing = storedOrder(stored) === undefined ? groups : groups.filter((group) => !isStoredAsIs(group));
   const repoOrders = repoOrdersWithout(stored, deleted);
   const items: Record<string, unknown> = {
-    [GROUP_ORDER_KEY]: orderAfterSave(stored, groups, new Set(writing.map((group) => group.id)), deleted),
+    [GROUP_ORDER_KEY]: orderAfterSave(
+      stored,
+      groups,
+      new Set(writing.map((group) => group.id)),
+      deleted,
+      keylessWhenLoaded,
+    ),
     ...Object.fromEntries(writing.flatMap((group) => groupItems(group, stored))),
     ...repoOrders.kept,
   };
   checkSyncQuota(stored, items, writing);
+  const ofDeleted = keysOfDeletedGroups(stored, deleted);
+  if (ofDeleted.length > 0) await area.remove(ofDeleted);
   await area.set(items);
-  const leftOver = [...keysToRemove(stored, items, writing, deleted), ...repoOrders.emptied];
+  const leftOver = [...keysLeftOverByTheWrite(stored, items, writing), ...repoOrders.emptied];
   if (leftOver.length > 0) await area.remove(leftOver);
+  const writtenIds = new Set(writing.map((group) => group.id));
+  return new Set((storedOrder(items) ?? []).filter((id) => !hasGroupKey(stored, id) && !writtenIds.has(id)));
+};
+
+export const saveGroups = async (
+  area: StorageArea,
+  groups: Group[],
+  deletedIds: readonly string[] = [],
+  isStoredAsIs: (group: Group) => boolean = nothingStoredAsIs,
+  keylessWhenLoaded: ReadonlySet<string> = NOTHING_KEYLESS,
+): Promise<void> => {
+  await writeGroups(area, groups, deletedIds, isStoredAsIs, keylessWhenLoaded);
 };
 
 export const syncedGroupStore = (area: StorageArea) => {
   const storedAsIs = new WeakSet<Group>();
+  let keylessWhenLoaded: ReadonlySet<string> = NOTHING_KEYLESS;
   const remember = (groups: readonly Group[]) => {
     for (const group of groups) storedAsIs.add(group);
   };
   return {
     load: async (): Promise<StoredGroups> => {
-      const loaded = await loadGroups(area);
+      const stored = await area.get(null);
+      const loaded = readGroups(stored);
+      keylessWhenLoaded = keylessOrderIds(stored);
       remember(loaded.groups);
       return loaded;
     },
     save: async (groups: Group[], deletedIds: readonly string[] = []): Promise<void> => {
-      await saveGroups(area, groups, deletedIds, (group) => storedAsIs.has(group));
+      keylessWhenLoaded = await writeGroups(
+        area,
+        groups,
+        deletedIds,
+        (group) => storedAsIs.has(group),
+        keylessWhenLoaded,
+      );
       remember(groups);
     },
   };

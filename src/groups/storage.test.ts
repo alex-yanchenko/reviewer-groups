@@ -41,16 +41,25 @@ describe("loadGroups", () => {
 
   it("skips a group it cannot read and counts it, keeping the rest", async () => {
     const { area } = buildArea({
-      [GROUP_ORDER_KEY]: ["g1", "broken", "missing"],
+      [GROUP_ORDER_KEY]: ["g1", "broken"],
       [`${GROUP_KEY_PREFIX}g1`]: backend,
       [`${GROUP_KEY_PREFIX}broken`]: { id: "broken", name: "Broken", members: [] },
     });
 
     expect(await loadGroups(area)).toEqual({
       groups: [backend],
-      unreadable: 2,
-      unreadableNames: ["Broken", "missing"],
+      unreadable: 1,
+      unreadableNames: ["Broken"],
     });
+  });
+
+  it("skips an id in the order whose group key does not exist without counting it as unreadable", async () => {
+    const { area } = buildArea({
+      [GROUP_ORDER_KEY]: ["g1", "deleted-elsewhere"],
+      [`${GROUP_KEY_PREFIX}g1`]: backend,
+    });
+
+    expect(await loadGroups(area)).toEqual({ groups: [backend], unreadable: 0, unreadableNames: [] });
   });
 
   it("reads groups saved by the first version under a single key", async () => {
@@ -219,8 +228,7 @@ describe("saveGroups", () => {
       [`${GROUP_KEY_PREFIX}g1`]: backend,
       [`${GROUP_KEY_PREFIX}g2`]: frontend,
     });
-    expect(remove).toHaveBeenCalledTimes(1);
-    expect(remove).toHaveBeenCalledWith([`${GROUP_KEY_PREFIX}gone`, LEGACY_GROUPS_KEY]);
+    expect(remove.mock.calls).toEqual([[[`${GROUP_KEY_PREFIX}gone`]], [[LEGACY_GROUPS_KEY]]]);
   });
 
   it("removes nothing when no key is left over", async () => {
@@ -255,10 +263,9 @@ describe("saveGroups", () => {
 
     await saveGroups(area, [backend], ["g2"]);
 
-    expect(remove).toHaveBeenCalledWith([
-      `${GROUP_OPTIONS_KEY_PREFIX}g1`,
-      `${GROUP_KEY_PREFIX}g2`,
-      `${GROUP_OPTIONS_KEY_PREFIX}g2`,
+    expect(remove.mock.calls).toEqual([
+      [[`${GROUP_KEY_PREFIX}g2`, `${GROUP_OPTIONS_KEY_PREFIX}g2`]],
+      [[`${GROUP_OPTIONS_KEY_PREFIX}g1`]],
     ]);
   });
 
@@ -319,7 +326,7 @@ describe("saveGroups", () => {
     expect(remove).not.toHaveBeenCalled();
   });
 
-  it("keeps an id in the order whose group key has not synced yet", async () => {
+  it("keeps an id in the order whose group key has not synced yet when nothing was loaded before", async () => {
     const { area, set } = buildArea({
       [GROUP_ORDER_KEY]: ["g1", "arriving"],
       [`${GROUP_KEY_PREFIX}g1`]: backend,
@@ -367,7 +374,7 @@ describe("saveGroups", () => {
       [`${GROUP_KEY_PREFIX}g1`]: backend,
       "repoOrder:northwind/storefront": ["g1"],
     });
-    expect(remove).toHaveBeenCalledWith([`${GROUP_KEY_PREFIX}g2`, "repoOrder:northwind/checkout"]);
+    expect(remove.mock.calls).toEqual([[[`${GROUP_KEY_PREFIX}g2`]], [["repoOrder:northwind/checkout"]]]);
   });
 });
 
@@ -472,6 +479,102 @@ describe("syncedGroupStore", () => {
       [`${GROUP_KEY_PREFIX}g1`]: backend,
       [`${GROUP_KEY_PREFIX}g2`]: frontend,
     });
+  });
+
+  it("drops an order id that had no group key when it loaded and still has none", async () => {
+    const { area, stored } = sharedArea({
+      [GROUP_ORDER_KEY]: ["g1", "deleted-elsewhere"],
+      [`${GROUP_KEY_PREFIX}g1`]: backend,
+    });
+    const store = syncedGroupStore(area);
+    const { groups } = await store.load();
+
+    await store.save([...groups, frontend]);
+
+    expect(stored).toEqual({
+      [GROUP_ORDER_KEY]: ["g1", "g2"],
+      [`${GROUP_KEY_PREFIX}g1`]: backend,
+      [`${GROUP_KEY_PREFIX}g2`]: frontend,
+    });
+  });
+
+  it("keeps an order id that had no group key when it loaded, once the key has arrived", async () => {
+    const arriving: Group = { id: "arriving", name: "Mobile", members: ["ada-park"] };
+    const { area, stored } = sharedArea({
+      [GROUP_ORDER_KEY]: ["g1", "arriving"],
+      [`${GROUP_KEY_PREFIX}g1`]: backend,
+    });
+    const store = syncedGroupStore(area);
+    const { groups } = await store.load();
+    stored[`${GROUP_KEY_PREFIX}arriving`] = arriving;
+
+    await store.save(groups);
+
+    expect(stored).toEqual({
+      [GROUP_ORDER_KEY]: ["g1", "arriving"],
+      [`${GROUP_KEY_PREFIX}g1`]: backend,
+      [`${GROUP_KEY_PREFIX}arriving`]: arriving,
+    });
+  });
+
+  it("keeps an order id whose key was present at the load and is missing now, for one more cycle", async () => {
+    const { area, stored } = sharedArea(bothStored());
+    const store = syncedGroupStore(area);
+    const { groups } = await store.load();
+    Reflect.deleteProperty(stored, `${GROUP_KEY_PREFIX}g2`);
+
+    await store.save([...groups].reverse());
+
+    expect(stored).toEqual({
+      [GROUP_ORDER_KEY]: ["g2", "g1"],
+      [`${GROUP_KEY_PREFIX}g1`]: backend,
+    });
+  });
+
+  it("removes a deleted group's keys before it writes the order, so a failed remove leaves the order untouched", async () => {
+    const stored: Record<string, unknown> = bothStored();
+    const area: StorageArea = {
+      get: () => Promise.resolve({ ...stored }),
+      set: (items) => {
+        Object.assign(stored, items);
+        return Promise.resolve();
+      },
+      remove: () => Promise.reject(new Error("remove failed")),
+    };
+    const store = syncedGroupStore(area);
+    const { groups } = await store.load();
+
+    await expect(
+      store.save(
+        groups.filter((group) => group.id !== "g2"),
+        ["g2"],
+      ),
+    ).rejects.toThrow("remove failed");
+
+    expect(stored).toEqual(bothStored());
+  });
+
+  it("leaves no orphan group when the order write fails after a delete removed its keys", async () => {
+    const stored: Record<string, unknown> = bothStored();
+    const area: StorageArea = {
+      get: () => Promise.resolve({ ...stored }),
+      set: () => Promise.reject(new Error("set failed")),
+      remove: (keys) => {
+        for (const key of keys) Reflect.deleteProperty(stored, key);
+        return Promise.resolve();
+      },
+    };
+    const store = syncedGroupStore(area);
+    const { groups } = await store.load();
+
+    await expect(
+      store.save(
+        groups.filter((group) => group.id !== "g2"),
+        ["g2"],
+      ),
+    ).rejects.toThrow("set failed");
+
+    expect(await loadGroups(area)).toEqual({ groups: [backend], unreadable: 0, unreadableNames: [] });
   });
 });
 

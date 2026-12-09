@@ -149,6 +149,7 @@ export interface RenderOptions {
   removeReviewers?: AppProps["removeReviewers"];
   session?: StorageArea;
   repoOrders?: Record<string, string[]>;
+  loadRepoOrder?: RepoOrderStore["load"];
   lastTab?: PopupTab | Promise<PopupTab>;
 }
 
@@ -192,6 +193,7 @@ export const renderApp = ({
   removeReviewers = vi.fn<AppProps["removeReviewers"]>(removingEveryone),
   session = memoryArea().area,
   repoOrders = {},
+  loadRepoOrder,
   lastTab = "groups",
 }: RenderOptions = {}) => {
   const openOptions = vi.fn<() => void>();
@@ -228,8 +230,8 @@ export const renderApp = ({
     save: vi.fn<DraftStore["save"]>().mockResolvedValue(undefined),
   } satisfies DraftStore;
   const repoOrderStore = {
-    load: vi.fn<RepoOrderStore["load"]>((repository) =>
-      Promise.resolve(repoOrders[repository.toLowerCase()] ?? []),
+    load: vi.fn<RepoOrderStore["load"]>(
+      loadRepoOrder ?? ((repository) => Promise.resolve(repoOrders[repository.toLowerCase()] ?? [])),
     ),
     save: vi.fn<RepoOrderStore["save"]>().mockResolvedValue(undefined),
     watch: () => () => undefined,

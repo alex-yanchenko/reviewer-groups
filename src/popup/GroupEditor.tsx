@@ -42,7 +42,12 @@ function EditorFooter({
           setConfirming(false);
         }}
       >
-        <ConfirmDelete groupName={groupName} onCancel={() => setConfirming(false)} onDelete={onDelete} />
+        <ConfirmDelete
+          groupName={groupName}
+          focusCancelOnMount
+          onCancel={() => setConfirming(false)}
+          onDelete={onDelete}
+        />
       </footer>
     );
   }

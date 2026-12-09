@@ -38,7 +38,7 @@ function TabButton({
       id={tabId(tab)}
       aria-label={label}
       aria-selected={selected}
-      aria-controls={panelId(tab)}
+      aria-controls={selected ? panelId(tab) : undefined}
       tabIndex={selected ? 0 : -1}
       className={selected ? "tab tab-selected" : "tab"}
       onClick={() => onChoose(tab)}

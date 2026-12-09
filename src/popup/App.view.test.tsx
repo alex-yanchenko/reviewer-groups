@@ -85,4 +85,25 @@ describe("App remembered tab", () => {
     expect((await screen.findByRole("tab", { name: "People" })).getAttribute("aria-selected")).toBe("true");
     expect(screen.queryByRole("searchbox", { name: "Filter groups" })).toBeNull();
   });
+
+  it("opens on Groups when the stored tab never loads", async () => {
+    renderApp({ groups: [payments], lastTab: new Promise<PopupTab>(() => undefined) });
+
+    const groupsTab = await screen.findByRole("tab", { name: "Groups" }, { timeout: 1500 });
+
+    expect(groupsTab.getAttribute("aria-selected")).toBe("true");
+    expect(await screen.findByRole("listitem", { name: "Payments" })).toBeTruthy();
+  });
+
+  it("points only the selected tab at a rendered panel", async () => {
+    renderApp({ groups: [payments] });
+
+    const tabs = await screen.findAllByRole("tab");
+
+    expect(tabs.map((tab) => [tab.id, tab.getAttribute("aria-controls")])).toEqual([
+      ["tab-groups", "panel-groups"],
+      ["tab-people", null],
+    ]);
+    expect(document.getElementById("panel-groups")).toBeTruthy();
+  });
 });

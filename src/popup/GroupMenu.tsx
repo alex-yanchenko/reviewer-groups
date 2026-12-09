@@ -14,20 +14,40 @@ type MenuState = "closed" | "open" | "confirming";
 
 const GAP_PX = 4;
 
-const HIDDEN_UNTIL_PLACED: CSSProperties = { visibility: "hidden" };
+const MAX_POPUP_HEIGHT_PX = 600;
 
-const placeBeside = (button: HTMLElement, menu: HTMLElement): void => {
-  const rect = button.getBoundingClientRect();
-  const height = menu.offsetHeight;
-  const fitsBelow = rect.bottom + GAP_PX + height <= window.innerHeight;
-  const top = fitsBelow ? rect.bottom + GAP_PX : Math.max(0, rect.top - GAP_PX - height);
-  menu.style.top = `${top}px`;
-  menu.style.right = `${Math.max(0, window.innerWidth - rect.right)}px`;
-  menu.style.visibility = "visible";
+const FIXED_AND_HIDDEN_UNTIL_PLACED: CSSProperties = { position: "fixed", visibility: "hidden" };
+
+interface Placement {
+  top: number;
+  popupMinHeight: number | null;
+}
+
+const placementBeside = (rect: DOMRect, menuHeight: number, viewportHeight: number): Placement => {
+  const bottomIfBelow = rect.bottom + GAP_PX + menuHeight;
+  if (bottomIfBelow <= viewportHeight) return { top: rect.bottom + GAP_PX, popupMinHeight: null };
+  if (bottomIfBelow <= MAX_POPUP_HEIGHT_PX)
+    return { top: rect.bottom + GAP_PX, popupMinHeight: bottomIfBelow };
+  return { top: Math.max(0, rect.top - GAP_PX - menuHeight), popupMinHeight: null };
 };
 
-const enabledItems = (menu: HTMLElement | null): HTMLElement[] =>
-  menu === null ? [] : Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)'));
+const placeBeside = (button: HTMLElement, menu: HTMLElement): (() => void) => {
+  const rect = button.getBoundingClientRect();
+  const placement = placementBeside(rect, menu.offsetHeight, window.innerHeight);
+  const popup = button.closest<HTMLElement>(".popup");
+  menu.style.top = `${placement.top}px`;
+  menu.style.right = `${Math.max(0, window.innerWidth - rect.right)}px`;
+  menu.style.visibility = "visible";
+  if (popup !== null && placement.popupMinHeight !== null) {
+    popup.style.minHeight = `${placement.popupMinHeight}px`;
+  }
+  return () => {
+    if (popup !== null) popup.style.minHeight = "";
+  };
+};
+
+const enabledControls = (menu: HTMLElement | null): HTMLElement[] =>
+  menu === null ? [] : Array.from(menu.querySelectorAll<HTMLElement>("button:not(:disabled)"));
 
 const nextItem = (items: HTMLElement[], key: string): HTMLElement | undefined => {
   const index = items.findIndex((item) => item === document.activeElement);
@@ -41,19 +61,26 @@ const nextItem = (items: HTMLElement[], key: string): HTMLElement | undefined =>
   return target === undefined ? undefined : items[target];
 };
 
-const useMenuKeysAndClicks = ({
-  state,
-  setState,
-  anchor,
-  menu,
-  button,
-}: {
+const cycleFocus = (items: HTMLElement[], backwards: boolean) => {
+  const index = items.findIndex((item) => item === document.activeElement);
+  const target =
+    index === -1
+      ? backwards
+        ? items.length - 1
+        : 0
+      : (index + (backwards ? -1 : 1) + items.length) % items.length;
+  items[target]?.focus();
+};
+
+interface MenuParts {
   state: MenuState;
   setState: (state: MenuState) => void;
   anchor: RefObject<HTMLDivElement | null>;
   menu: RefObject<HTMLDivElement | null>;
   button: RefObject<HTMLButtonElement | null>;
-}) => {
+}
+
+const useMenuKeysAndClicks = ({ state, setState, anchor, menu, button }: MenuParts) => {
   useEffect(() => {
     if (state === "closed") return undefined;
     const closeAndReturn = () => {
@@ -70,9 +97,10 @@ const useMenuKeysAndClicks = ({
       if (event.key === "Escape") closeAndReturn();
       else if (event.key === "Tab") {
         event.preventDefault();
-        closeAndReturn();
+        if (state === "confirming") cycleFocus(enabledControls(menu.current), event.shiftKey);
+        else closeAndReturn();
       } else if (state === "open") {
-        const target = nextItem(enabledItems(menu.current), event.key);
+        const target = nextItem(enabledControls(menu.current), event.key);
         if (target === undefined) return;
         event.preventDefault();
         target.focus();
@@ -87,7 +115,35 @@ const useMenuKeysAndClicks = ({
   }, [state, setState, anchor, menu, button]);
 };
 
-const usePlacementBesideButton = (
+const useCloseWhenPopupMovesUnderIt = ({ state, setState, anchor, menu, button }: MenuParts) => {
+  useEffect(() => {
+    if (state === "closed") return undefined;
+    const placedWidth = window.innerWidth;
+    const placedHeight = window.innerHeight;
+    const closeKeepingFocus = () => {
+      const focusWasInMenu = menu.current?.contains(document.activeElement) === true;
+      setState("closed");
+      if (focusWasInMenu) button.current?.focus({ preventScroll: true });
+    };
+    const onScroll = (event: Event) => {
+      const scrolled = event.target;
+      if (scrolled instanceof Node && anchor.current !== null && scrolled.contains(anchor.current)) {
+        closeKeepingFocus();
+      }
+    };
+    const onResize = () => {
+      if (window.innerWidth !== placedWidth || window.innerHeight < placedHeight) closeKeepingFocus();
+    };
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", onResize);
+    return () => {
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", onResize);
+    };
+  }, [state, setState, anchor, menu, button]);
+};
+
+const usePlacementBesideButtonWithFocus = (
   state: MenuState,
   button: RefObject<HTMLButtonElement | null>,
   menu: RefObject<HTMLDivElement | null>,
@@ -95,15 +151,11 @@ const usePlacementBesideButton = (
   useLayoutEffect(() => {
     const anchoredTo = button.current;
     const element = menu.current;
-    if (state === "closed" || anchoredTo === null || element === null) return;
-    placeBeside(anchoredTo, element);
+    if (state === "closed" || anchoredTo === null || element === null) return undefined;
+    const releasePopupHeight = placeBeside(anchoredTo, element);
+    enabledControls(element)[0]?.focus();
+    return releasePopupHeight;
   }, [state, button, menu]);
-};
-
-const useFocusFirstItemOnOpen = (state: MenuState, menu: RefObject<HTMLDivElement | null>) => {
-  useEffect(() => {
-    if (state === "open") enabledItems(menu.current)[0]?.focus();
-  }, [state, menu]);
 };
 
 function MenuItem({
@@ -134,15 +186,14 @@ export function GroupMenu({ groupName, actions }: { groupName: string; actions: 
   const menu = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   useMenuKeysAndClicks({ state, setState, anchor, menu, button });
-  useFocusFirstItemOnOpen(state, menu);
-  usePlacementBesideButton(state, button, menu);
+  useCloseWhenPopupMovesUnderIt({ state, setState, anchor, menu, button });
+  usePlacementBesideButtonWithFocus(state, button, menu);
   const thenClose = (action: (() => void) | null) =>
     action === null
       ? null
       : () => {
           setState("closed");
           action();
-          button.current?.focus();
         };
 
   return (
@@ -166,7 +217,7 @@ export function GroupMenu({ groupName, actions }: { groupName: string; actions: 
             role="menu"
             aria-label={`Actions for ${groupName}`}
             ref={menu}
-            style={HIDDEN_UNTIL_PLACED}
+            style={FIXED_AND_HIDDEN_UNTIL_PLACED}
           >
             <MenuItem label="Edit" onChoose={thenClose(actions.onEdit)} />
             <MenuItem label="Move up" onChoose={thenClose(actions.onMoveUp)} />
@@ -178,9 +229,10 @@ export function GroupMenu({ groupName, actions }: { groupName: string; actions: 
         )}
       {state === "confirming" &&
         createPortal(
-          <div className="menu" ref={menu} style={HIDDEN_UNTIL_PLACED}>
+          <div className="menu" ref={menu} style={FIXED_AND_HIDDEN_UNTIL_PLACED}>
             <ConfirmDelete
               groupName={groupName}
+              focusCancelOnMount={false}
               onCancel={() => {
                 setState("closed");
                 button.current?.focus();

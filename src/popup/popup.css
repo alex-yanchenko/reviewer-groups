@@ -74,7 +74,6 @@ body {
 
 .scroll {
   flex: 1 1 auto;
-  min-height: 220px;
   overflow-y: auto;
   padding-bottom: 6px;
 }
@@ -479,7 +478,6 @@ summary:focus-visible {
 }
 
 .menu {
-  position: fixed;
   z-index: 10;
   width: 180px;
   padding: 4px;

@@ -18,24 +18,35 @@ export interface GroupRowHandlers {
 const positionAfterMove = (index: number, direction: MoveDirection) =>
   direction === "up" ? index : index + 2;
 
-const useMenuButtonFocusAfterReorder = (shownIds: string[]) => {
-  const list = useRef<HTMLUListElement>(null);
-  const movedId = useRef<string | null>(null);
-  const order = shownIds.join("\n");
-  useEffect(() => {
-    const id = movedId.current;
-    if (id === null) return;
-    movedId.current = null;
-    const rows = Array.from(list.current?.querySelectorAll<HTMLElement>("[data-group-id]") ?? []);
+type FocusTarget = { menuButtonOfRow: string } | "section-link";
+
+const controlFor = (section: HTMLElement, target: FocusTarget): HTMLElement | null => {
+  if (target === "section-link") return section.querySelector<HTMLElement>(".section-head .link-button");
+  const rows = Array.from(section.querySelectorAll<HTMLElement>("[data-group-id]"));
+  return (
     rows
-      .find((row) => row.dataset["groupId"] === id)
-      ?.querySelector<HTMLElement>(".row-dots")
-      ?.focus();
-  }, [order]);
-  const focusAfterReorder = (id: string) => {
-    movedId.current = id;
+      .find((row) => row.dataset["groupId"] === target.menuButtonOfRow)
+      ?.querySelector<HTMLElement>(".row-dots") ?? null
+  );
+};
+
+const useFocusAfterNextRender = () => {
+  const section = useRef<HTMLElement>(null);
+  const pending = useRef<FocusTarget | null>(null);
+  useEffect(() => {
+    const target = pending.current;
+    pending.current = null;
+    if (target !== null && section.current !== null) controlFor(section.current, target)?.focus();
+  });
+  const focusAfterNextRender = (target: FocusTarget) => {
+    pending.current = target;
   };
-  return { list, focusAfterReorder };
+  return { section, focusAfterNextRender };
+};
+
+const neighbourOf = (shown: Group[], index: number): FocusTarget => {
+  const neighbour = shown[index + 1] ?? shown[index - 1];
+  return neighbour === undefined ? "section-link" : { menuButtonOfRow: neighbour.id };
 };
 
 export function GroupSection({
@@ -64,41 +75,48 @@ export function GroupSection({
   const headingId = useId();
   const [announcement, setAnnouncement] = useState("");
   const shownIds = shown.map((group) => group.id);
-  const { list, focusAfterReorder } = useMenuButtonFocusAfterReorder(shownIds);
+  const { section: sectionElement, focusAfterNextRender } = useFocusAfterNextRender();
   useSectionDrops(section, (moved, target, edge) => onReorder(moveNextTo(order, moved, target, edge)));
   const moveAction = (group: Group, index: number, direction: MoveDirection) =>
     (direction === "up" ? index === 0 : index === shown.length - 1)
       ? null
       : () => {
-          focusAfterReorder(group.id);
+          focusAfterNextRender({ menuButtonOfRow: group.id });
           setAnnouncement(`Moved ${group.name} to position ${positionAfterMove(index, direction)}`);
           onReorder(moveWithinShown(order, shownIds, group.id, direction));
         };
 
   return (
-    <section className="section" aria-labelledby={headingId}>
+    <section className="section" aria-labelledby={headingId} ref={sectionElement}>
       <div className="section-head">
         <h2 id={headingId}>{title}</h2>
         <button type="button" className="link-button" onClick={link.onClick}>
           {link.label}
         </button>
       </div>
-      <ul className="rows" ref={list}>
-        {shown.map((group, index) => (
-          <GroupRow
-            key={group.id}
-            group={group}
-            section={section}
-            directory={directory}
-            canRequest={canRequest}
-            state={handlers.stateOf(group)}
-            actions={{
-              ...handlers.actionsOf(group),
-              onMoveUp: moveAction(group, index, "up"),
-              onMoveDown: moveAction(group, index, "down"),
-            }}
-          />
-        ))}
+      <ul className="rows">
+        {shown.map((group, index) => {
+          const actions = handlers.actionsOf(group);
+          return (
+            <GroupRow
+              key={group.id}
+              group={group}
+              section={section}
+              directory={directory}
+              canRequest={canRequest}
+              state={handlers.stateOf(group)}
+              actions={{
+                ...actions,
+                onMoveUp: moveAction(group, index, "up"),
+                onMoveDown: moveAction(group, index, "down"),
+                onDelete: () => {
+                  focusAfterNextRender(neighbourOf(shown, index));
+                  actions.onDelete();
+                },
+              }}
+            />
+          );
+        })}
       </ul>
       {shown.length === 0 && <p className="section-empty">{emptyText}</p>}
       <div className="visually-hidden" aria-live="polite">

@@ -20,7 +20,7 @@ Save the people you ask often as groups. On any tab of a pull request, click the
 
 Tick several groups, or people on the People tab, and request everyone once. The People tab lists everyone GitHub lets you request there, with avatars, teams, who is already requested, who already reviewed, and how many open review requests each has. Search finds anyone who can review, not only GitHub's suggestions.
 
-- People who already reviewed are never re-requested by accident: they are skipped unless you tick them by name, approvers separately.
+- People who already reviewed are never re-requested by accident: members of a ticked group who reviewed are skipped unless you tick a re-request box, approvers separately, and a person you tick by name on the People tab is re-requested, with the footer naming them first.
 - Groups linked to the pull request's repository sit in their own section, in an order you drag per repository.
 - Have a group ask only some of its members, picking those with the fewest open review requests.
 - After each request it says who was requested and who was skipped, with Remove for the people you just added.

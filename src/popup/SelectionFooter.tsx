@@ -30,7 +30,12 @@ function WhoIsAsked({ plan }: { plan: SelectionPlan }) {
   return (
     <p className="footer-who">
       {names.length > 0 && <span>{names}</span>}
-      {names.length === 0 && plan.asks.length === 0 && <span>Nobody new to add</span>}
+      {names.length === 0 && plan.asks.length === 0 && plan.reRequestedByName.length === 0 && (
+        <span>Nobody new to add</span>
+      )}
+      {plan.reRequestedByName.length > 0 && (
+        <span> · re-requests {plan.reRequestedByName.map(describeReviewLeft).join(", ")}</span>
+      )}
       {plan.alreadyRequested.length > 0 && (
         <span> · {plan.alreadyRequested.join(", ")} already requested</span>
       )}
@@ -99,11 +104,12 @@ export function SelectionFooter({
   const tickBox = (box: keyof typeof UNTICKED_BOXES) => (checked: boolean) =>
     setBoxes({ others: reRequestOthers, approvers: reRequestApprovers, [box]: checked, resetKey });
   const { others, approvers } = reRequestChoices(plan);
-  const reRequest = [
+  const reRequestedByBox = [
     ...(reRequestOthers ? loginsOf(others) : []),
     ...(reRequestApprovers ? loginsOf(approvers) : []),
   ];
-  const count = requestCount(plan, reRequest);
+  const reRequest = [...loginsOf(plan.reRequestedByName), ...reRequestedByBox];
+  const count = requestCount(plan, reRequestedByBox);
   const nothingToRequest = requestCount(plan, [...loginsOf(others), ...loginsOf(approvers)]) === 0;
   const savingIsTheOnlyAction = firstRun && actions.onSaveAsGroup !== null && nothingToRequest;
 

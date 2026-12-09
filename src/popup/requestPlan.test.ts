@@ -58,6 +58,7 @@ describe("planSelection", () => {
         { login: "priya-nair", reviewState: "commented" },
         { login: "sam-okafor", reviewState: "approved" },
       ],
+      reRequestedByName: [],
       asks: [],
     });
     expect(reRequestChoices(plan)).toEqual({
@@ -88,6 +89,46 @@ describe("planSelection", () => {
     expect(plan.fixedNew).toEqual(["noor-haddad"]);
     expect(plan.asks).toEqual([{ group: platform, room: 1 }]);
     expect(requestCount(plan, ["river-chen"])).toBe(3);
+  });
+});
+
+describe("planSelection for a reviewed person ticked by name", () => {
+  it("re-requests them without a box, and counts them", () => {
+    const plan = planSelection({ groups: [], people: ["priya-nair", "ada-park"] }, onThePullRequest);
+
+    expect(plan).toEqual({
+      fixedNew: ["ada-park"],
+      alreadyRequested: [],
+      reviewed: [{ login: "priya-nair", reviewState: "commented" }],
+      reRequestedByName: [{ login: "priya-nair", reviewState: "commented" }],
+      asks: [],
+    });
+    expect(reRequestChoices(plan)).toEqual({ others: [], approvers: [] });
+    expect(requestCount(plan, [])).toBe(2);
+  });
+
+  it("leaves a reviewed member of a ticked group to the boxes", () => {
+    const plan = planSelection({ groups: [frontend], people: ["ada-park"] }, onThePullRequest);
+
+    expect(plan.reRequestedByName).toEqual([]);
+    expect(reRequestChoices(plan)).toEqual({
+      others: [
+        { login: "river-chen", reviewState: "changesRequested" },
+        { login: "priya-nair", reviewState: "commented" },
+      ],
+      approvers: [],
+    });
+  });
+
+  it("names someone in a ticked group and by name once, and keeps them out of the boxes", () => {
+    const plan = planSelection({ groups: [payments], people: ["Priya-Nair"] }, onThePullRequest);
+
+    expect(plan.reRequestedByName).toEqual([{ login: "Priya-Nair", reviewState: "commented" }]);
+    expect(reRequestChoices(plan)).toEqual({
+      others: [],
+      approvers: [{ login: "sam-okafor", reviewState: "approved" }],
+    });
+    expect(requestCount(plan, [])).toBe(2);
   });
 });
 

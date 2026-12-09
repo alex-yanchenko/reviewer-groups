@@ -113,6 +113,71 @@ describe("App requesting several groups at once", () => {
     ]);
   });
 
+  it("re-requests a reviewed person ticked by name with no box, names them in the footer and counts them", async () => {
+    const requestReview = vi
+      .fn<AppProps["requestReview"]>()
+      .mockResolvedValue({ ok: true, outcome: outcome({ added: ["priya-nair"] }) });
+    renderApp({ groups: [payments], requestReview });
+
+    fireEvent.click(await screen.findByRole("tab", { name: "People" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "priya-nair" }));
+
+    const selection = within(await footer());
+    expect(await selection.findByText(/re-requests priya-nair \(commented\)/)).toBeTruthy();
+    expect(selection.queryAllByRole("checkbox")).toEqual([]);
+    fireEvent.click(selection.getByRole("button", { name: "Request 1" }));
+    await strip();
+    expect(requestReview.mock.calls).toEqual([[["priya-nair"], ["priya-nair"]]]);
+  });
+
+  it("stops re-requesting a reviewed person once they are unticked", async () => {
+    renderApp({ groups: [payments] });
+    fireEvent.click(await screen.findByRole("tab", { name: "People" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "priya-nair" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "ada-park" }));
+    expect(await within(await footer()).findByRole("button", { name: "Request 2" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "priya-nair" }));
+
+    const selection = within(await footer());
+    expect(await selection.findByRole("button", { name: "Request 1" })).toBeTruthy();
+    expect(selection.queryByText(/re-requests priya-nair/)).toBeNull();
+  });
+
+  it("re-requests a person ticked by name and in a ticked group once, and keeps them out of the boxes", async () => {
+    const requestReview = vi
+      .fn<AppProps["requestReview"]>()
+      .mockResolvedValue({ ok: true, outcome: outcome({ added: ["maya-kowalski", "priya-nair"] }) });
+    renderApp({ groups: [payments], requestReview });
+    await tickGroup("Payments");
+    expect(await box("Also re-request priya-nair (commented)")).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "People" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "priya-nair" }));
+
+    const selection = within(await footer());
+    expect(await selection.findByRole("button", { name: "Request 2" })).toBeTruthy();
+    expect(selection.getAllByRole("checkbox")).toHaveLength(1);
+    expect(selection.getByRole("checkbox", { name: "Also re-request approver sam-okafor" })).toBeTruthy();
+    fireEvent.click(selection.getByRole("button", { name: "Request 2" }));
+    await strip();
+    expect(requestReview.mock.calls).toEqual([
+      [["priya-nair", "sam-okafor", "maya-kowalski"], ["priya-nair"]],
+    ]);
+  });
+
+  it("does not re-request a reviewed member of a ticked group without its box", async () => {
+    const requestReview = vi
+      .fn<AppProps["requestReview"]>()
+      .mockResolvedValue({ ok: true, outcome: outcome({ added: ["maya-kowalski"] }) });
+    renderApp({ groups: [payments], requestReview });
+    await tickGroup("Payments");
+
+    fireEvent.click(await screen.findByRole("button", { name: "Request 1" }));
+    await strip();
+
+    expect(requestReview.mock.calls).toEqual([[["priya-nair", "sam-okafor", "maya-kowalski"], []]]);
+  });
+
   it("keeps the ticks of this pull request when the popup reopens, and never brings them to another", async () => {
     const session = memoryArea().area;
     const first = renderApp({ groups: [payments, docs], session });

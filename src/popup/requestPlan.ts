@@ -26,6 +26,7 @@ export interface SelectionPlan {
   fixedNew: string[];
   alreadyRequested: string[];
   reviewed: ReviewLeft[];
+  reRequestedByName: ReviewLeft[];
   asks: AskRoom[];
 }
 
@@ -50,24 +51,34 @@ export const planSelection = (selection: Selection, reviews: PullRequestReviews)
   const isRequested = (login: string) => isTicked(reviews.requested, login);
   const fixedNew = fixed.filter((login) => !isRequested(login) && reviewOf(reviews, login) === undefined);
   const everyone = uniqueLogins([...selection.groups.flatMap((group) => group.members), ...selection.people]);
+  const reviewsOf = (logins: readonly string[]): ReviewLeft[] =>
+    logins.flatMap((login) => {
+      const review = reviewOf(reviews, login);
+      return review === undefined ? [] : [{ login, reviewState: review.reviewState }];
+    });
   return {
     fixedNew,
     alreadyRequested: fixed.filter(isRequested),
-    reviewed: everyone.flatMap((login) => {
-      const review = reviewOf(reviews, login);
-      return review === undefined ? [] : [{ login, reviewState: review.reviewState }];
-    }),
+    reviewed: reviewsOf(everyone),
+    reRequestedByName: reviewsOf(uniqueLogins(selection.people)),
     asks: selection.groups.filter(asksSome).flatMap((group) => askRoom(group, reviews, fixedNew)),
   };
 };
 
-export const reRequestChoices = ({ reviewed }: SelectionPlan) => ({
-  others: reviewed.filter((review) => review.reviewState !== "approved"),
-  approvers: reviewed.filter((review) => review.reviewState === "approved"),
-});
+export const reRequestChoices = ({ reviewed, reRequestedByName }: SelectionPlan) => {
+  const byName = reRequestedByName.map(({ login }) => login);
+  const toChoose = reviewed.filter(({ login }) => !isTicked(byName, login));
+  return {
+    others: toChoose.filter((review) => review.reviewState !== "approved"),
+    approvers: toChoose.filter((review) => review.reviewState === "approved"),
+  };
+};
 
 export const requestCount = (plan: SelectionPlan, reRequest: readonly string[]): number =>
-  plan.fixedNew.length + plan.asks.reduce((total, { room }) => total + room, 0) + reRequest.length;
+  plan.fixedNew.length +
+  plan.asks.reduce((total, { room }) => total + room, 0) +
+  plan.reRequestedByName.length +
+  reRequest.length;
 
 const countOf = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 

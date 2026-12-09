@@ -459,6 +459,77 @@ describe("requestReviewFrom and the reviews already left", () => {
     );
     expect(github.posts).toEqual([]);
   });
+
+  it("requests past a Copilot row nobody requested, and the effort picker nested inside it", async () => {
+    const withCopilot: ReviewerRow[] = [
+      ...reviewedRows,
+      { login: "Copilot", copilot: true, tooltips: ["Request review from Copilot"] },
+    ];
+    mountPullRequestPage(document, { reviewerRows: withCopilot });
+    const github = createFakeGitHub(team(), { conversation: { reviewerRows: withCopilot } });
+
+    const outcome = await requestReviewFrom(github.page, ["priya-nair", "sam-okafor"], []);
+
+    expect(outcome).toEqual({
+      ...nothingElse,
+      added: ["priya-nair"],
+      skippedReviewed: [{ login: "sam-okafor", reviewState: "approved" }],
+    });
+  });
+
+  it("reads a Copilot row that left a review like any other reviewer", async () => {
+    const copilotReviewed: ReviewerRow[] = [
+      { login: "Copilot", copilot: true, tooltips: ["Copilot left review comments"] },
+      { login: "leo-martins", tooltips: [], pendingMarker: true },
+    ];
+    mountPullRequestPage(document, { reviewerRows: copilotReviewed });
+    const github = createFakeGitHub(team(), { conversation: { reviewerRows: copilotReviewed } });
+
+    const list = await listReviewers(github.page, "");
+    const outcome = await requestReviewFrom(github.page, ["priya-nair"], []);
+
+    expect(list.reviewed).toEqual([{ login: "Copilot", reviewState: "commented", requested: false }]);
+    expect(outcome).toEqual({ ...nothingElse, added: ["priya-nair"], skippedReviewed: [] });
+  });
+
+  it("sends nothing when the Reviewers box names reviewers but none of its rows can be found", async () => {
+    mountPullRequestPage(document, { reviewerRows: reviewedRows });
+    const github = createFakeGitHub(team(), {
+      conversation: {
+        reviewerRows: reviewedRows,
+        markup: { rowClass: "Box-row", nameAttribute: "data-assignee-name" },
+      },
+    });
+
+    await expect(requestReviewFrom(github.page, ["river-chen"], [])).rejects.toThrow(
+      new ReviewsUnreadableError(),
+    );
+    expect(github.posts).toEqual([]);
+  });
+
+  it("sends nothing when the Reviewers box names nobody and does not say there are no reviews", async () => {
+    mountPullRequestPage(document, { reviewerRows: reviewedRows });
+    const github = createFakeGitHub(team(), {
+      conversation: {
+        reviewerRows: reviewedRows,
+        markup: { rowClass: "d-flex flex-items-center mb-2", nameAttribute: "data-reviewer-login" },
+      },
+    });
+
+    await expect(requestReviewFrom(github.page, ["river-chen"], [])).rejects.toThrow(
+      new ReviewsUnreadableError(),
+    );
+    expect(github.posts).toEqual([]);
+  });
+
+  it("requests when the Reviewers box says there are no reviews", async () => {
+    mountPullRequestPage(document);
+    const github = createFakeGitHub(team(), { conversation: { reviewerRows: [] } });
+
+    const outcome = await requestReviewFrom(github.page, ["river-chen"], []);
+
+    expect(outcome).toEqual({ ...nothingElse, added: ["river-chen"], skippedReviewed: [] });
+  });
 });
 
 describe("lookUpGroup", () => {

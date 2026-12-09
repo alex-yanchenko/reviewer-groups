@@ -4,6 +4,9 @@ import { GitHubAnswerError, type GitHubPage } from "./githubPage";
 const REVIEWER_FORM = 'form[action$="/review-requests"]';
 const SIDEBAR_ITEM = ".discussion-sidebar-item";
 const REVIEWER_ROW = "div.d-flex.flex-items-center";
+const REVIEWER_NAME = "[data-assignee-name]";
+const COPILOT_REVIEWER = '[data-hovercard-type="copilot"]';
+const NO_REVIEWS = /\bNo reviews\b/;
 const SIGNED_IN_LOGIN = 'meta[name="user-login"]';
 const PULL_REQUEST_PATH = /^\/[^/]+\/[^/]+\/pull\/\d+(?=\/|$)/;
 const SIGN_IN_FORM = 'form[action="/session"]';
@@ -185,12 +188,31 @@ const reviewLeftIn = (row: Element): ReviewLeft[] => {
   return login !== undefined && reviewState !== undefined ? [{ login, reviewState }] : [];
 };
 
-const reviewerRowsOf = (doc: Document): Element[] => {
-  const sidebar = doc.querySelector(REVIEWER_FORM)?.closest(SIDEBAR_ITEM);
-  return [...(sidebar?.querySelectorAll(REVIEWER_ROW) ?? [])];
+const reviewersSidebarOf = (doc: Document): Element | null =>
+  doc.querySelector(REVIEWER_FORM)?.closest(SIDEBAR_ITEM) ?? null;
+
+const isNestedInAnotherRow = (row: Element, sidebar: Element): boolean => {
+  const outer = row.parentElement?.closest(REVIEWER_ROW);
+  return outer !== null && outer !== undefined && sidebar.contains(outer);
 };
 
-export const readReviewsLeft = (doc: Document): ReviewLeft[] => reviewerRowsOf(doc).flatMap(reviewLeftIn);
+const reviewerRowsIn = (sidebar: Element): Element[] =>
+  [...sidebar.querySelectorAll(REVIEWER_ROW)].filter(
+    (row) => row.querySelector(REVIEWER_NAME) !== null && !isNestedInAnotherRow(row, sidebar),
+  );
+
+const isCopilotNotReviewing = (row: Element): boolean =>
+  row.querySelector(COPILOT_REVIEWER) !== null &&
+  reviewStateOf(row) === undefined &&
+  !showsPendingRequest(row);
+
+const reviewersOf = (sidebar: Element): Element[] =>
+  reviewerRowsIn(sidebar).filter((row) => !isCopilotNotReviewing(row));
+
+export const readReviewsLeft = (doc: Document): ReviewLeft[] => {
+  const sidebar = reviewersSidebarOf(doc);
+  return sidebar === null ? [] : reviewersOf(sidebar).flatMap(reviewLeftIn);
+};
 
 const reviewLeftOrPendingIn = (row: Element): ReviewLeft[] => {
   if (showsPendingRequest(row)) return [];
@@ -199,8 +221,19 @@ const reviewLeftOrPendingIn = (row: Element): ReviewLeft[] => {
   return review;
 };
 
-export const readEveryReviewLeft = (doc: Document): ReviewLeft[] =>
-  reviewerRowsOf(doc).flatMap(reviewLeftOrPendingIn);
+const saysNoReviews = (sidebar: Element): boolean => NO_REVIEWS.test(sidebar.textContent ?? "");
+
+const everyNamedReviewerHasARow = (sidebar: Element): boolean => {
+  const named = sidebar.querySelectorAll(REVIEWER_NAME).length;
+  if (named === 0) return saysNoReviews(sidebar);
+  return named === reviewerRowsIn(sidebar).length;
+};
+
+export const readEveryReviewLeft = (doc: Document): ReviewLeft[] => {
+  const sidebar = reviewersSidebarOf(doc);
+  if (sidebar === null || !everyNamedReviewerHasARow(sidebar)) throw new ReviewsUnreadableError();
+  return reviewersOf(sidebar).flatMap(reviewLeftOrPendingIn);
+};
 
 export const readReviewStates = (doc: Document): Map<string, ReviewState> =>
   new Map(readReviewsLeft(doc).map(({ login, reviewState }) => [login.toLowerCase(), reviewState]));

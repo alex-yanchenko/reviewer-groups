@@ -22,6 +22,7 @@ export interface FakeConversationPage {
   reviewerRows?: ReviewerRow[];
   formAction?: string;
   author?: string;
+  markup?: ReviewerMarkup;
 }
 
 export interface FakeGitHubOptions {
@@ -65,7 +66,20 @@ export interface ReviewerRow {
   tooltips: string[];
   menuIcons?: number;
   pendingMarker?: boolean;
+  copilot?: boolean;
 }
+
+export interface ReviewerMarkup {
+  rowClass: string;
+  nameAttribute: string;
+}
+
+const GITHUB_MARKUP: ReviewerMarkup = {
+  rowClass: "d-flex flex-items-center mb-2",
+  nameAttribute: "data-assignee-name",
+};
+
+const COPILOT_REQUEST_TOOLTIP = "Request review from Copilot";
 
 const buildPendingMarker = (doc: Document, login: string) => {
   const button = doc.createElement("button");
@@ -75,28 +89,83 @@ const buildPendingMarker = (doc: Document, login: string) => {
   return button;
 };
 
-const buildReviewerRow = (
+const buildTooltip = (doc: Document, text: string) => {
+  const tooltip = doc.createElement("tool-tip");
+  tooltip.textContent = text;
+  return tooltip;
+};
+
+const buildStatusIcon = (
   doc: Document,
   { login, tooltips, menuIcons = 0, pendingMarker = false }: ReviewerRow,
 ) => {
-  const row = doc.createElement("div");
-  row.className = "d-flex flex-items-center mb-2";
-  const link = doc.createElement("a");
-  link.href = `/${login}`;
-  link.textContent = login;
-  row.append(link);
-  if (pendingMarker) row.append(buildPendingMarker(doc, login));
+  const status = doc.createElement("span");
+  status.className = "reviewers-status-icon v-hidden";
+  if (pendingMarker) status.append(buildPendingMarker(doc, login));
   for (let index = 0; index < menuIcons; index += 1) {
     const icon = doc.createElementNS("http://www.w3.org/2000/svg", "svg");
     icon.setAttribute("class", "octicon octicon-check");
-    row.append(icon);
+    status.append(icon);
   }
-  for (const text of tooltips) {
-    const tooltip = doc.createElement("tool-tip");
-    tooltip.textContent = text;
-    row.append(tooltip);
+  status.append(...tooltips.map((text) => buildTooltip(doc, text)));
+  return status;
+};
+
+const buildReviewerName = (
+  doc: Document,
+  { login, copilot = false }: ReviewerRow,
+  markup: ReviewerMarkup,
+) => {
+  const name = doc.createElement("span");
+  name.className = "d-flex min-width-0 js-hovercard-left flex-1";
+  name.setAttribute(markup.nameAttribute, login);
+  if (copilot) name.setAttribute("data-hovercard-type", "copilot");
+  else name.setAttribute("data-hovercard-type", "user");
+  const avatar = doc.createElement("a");
+  avatar.className = "no-underline";
+  avatar.href = `/${login}`;
+  const link = doc.createElement("a");
+  link.className = "assignee Link--primary css-truncate";
+  link.href = `/${login}`;
+  if (copilot) {
+    const icon = doc.createElementNS("http://www.w3.org/2000/svg", "svg");
+    icon.setAttribute("class", "octicon octicon-copilot");
+    link.append(icon);
   }
-  return row;
+  const text = doc.createElement("span");
+  text.className = "css-truncate-target";
+  text.textContent = login;
+  link.append(text);
+  name.append(avatar, link);
+  return name;
+};
+
+const buildCopilotEffortPicker = (doc: Document) => {
+  const picker = doc.createElement("div");
+  picker.className = "d-flex flex-items-center";
+  const effort = doc.createElement("div");
+  effort.className = "d-inline-flex flex-items-center";
+  effort.textContent = "Medium effort";
+  picker.append(effort);
+  return picker;
+};
+
+const buildReviewerRow = (doc: Document, row: ReviewerRow, markup: ReviewerMarkup) => {
+  const element = doc.createElement("div");
+  element.className = markup.rowClass;
+  element.append(buildReviewerName(doc, row, markup));
+  const notRequestedCopilot = row.copilot === true && row.tooltips.includes(COPILOT_REQUEST_TOOLTIP);
+  if (notRequestedCopilot) element.append(...row.tooltips.map((text) => buildTooltip(doc, text)));
+  else element.append(buildStatusIcon(doc, row));
+  if (row.copilot === true) element.append(buildCopilotEffortPicker(doc));
+  return element;
+};
+
+const buildNoReviews = (doc: Document) => {
+  const empty = doc.createElement("span");
+  empty.className = "text-small color-fg-muted";
+  empty.textContent = "No reviews";
+  return empty;
 };
 
 const buildSidebar = (
@@ -106,11 +175,13 @@ const buildSidebar = (
     staleReviewerIds = [],
     reviewerRows = [],
     formAction = `${PULL_REQUEST_PATH}/review-requests`,
+    markup = GITHUB_MARKUP,
   }: {
     token: string;
     staleReviewerIds?: number[];
     reviewerRows?: ReviewerRow[];
     formAction?: string;
+    markup?: ReviewerMarkup;
   },
 ) => {
   const sidebarItem = doc.createElement("div");
@@ -118,16 +189,24 @@ const buildSidebar = (
   const form = doc.createElement("form");
   form.setAttribute("action", formAction);
   form.method = "post";
+  const reviewers = doc.createElement("span");
+  reviewers.className = "css-truncate";
+  reviewers.append(
+    ...(reviewerRows.length === 0
+      ? [buildNoReviews(doc)]
+      : reviewerRows.map((row) => buildReviewerRow(doc, row, markup))),
+  );
   form.append(
     hiddenInput(doc, "authenticity_token", token),
     hiddenInput(doc, "partial_last_updated", "1700000000"),
     ...staleReviewerIds.map((id) => hiddenInput(doc, "reviewer_user_ids[]", String(id))),
     hiddenInput(doc, "dummy-field-just-to-avoid-empty-submit", "foo"),
     hiddenInput(doc, "review_effort_level", "medium"),
+    reviewers,
   );
   const marker = doc.createElement("span");
   marker.className = "page-sidebar";
-  sidebarItem.append(form, marker, ...reviewerRows.map((row) => buildReviewerRow(doc, row)));
+  sidebarItem.append(form, marker);
   return sidebarItem;
 };
 
@@ -177,6 +256,7 @@ const buildConversationPage = ({
   reviewerRows = [],
   formAction,
   author,
+  markup,
 }: FakeConversationPage): string => {
   const doc = document.implementation.createHTMLDocument("Pull request");
   if (!unreadable) {
@@ -188,7 +268,12 @@ const buildConversationPage = ({
   if (author !== undefined) doc.body.append(buildPullRequestHeader(doc, author));
   if (signedIn && canRequest && !unreadable) {
     doc.body.append(
-      buildSidebar(doc, { token: "conversation-token", reviewerRows, ...(formAction ? { formAction } : {}) }),
+      buildSidebar(doc, {
+        token: "conversation-token",
+        reviewerRows,
+        ...(formAction ? { formAction } : {}),
+        ...(markup ? { markup } : {}),
+      }),
     );
   }
   return doc.documentElement.outerHTML;

@@ -67,6 +67,7 @@ export interface ReviewerRow {
   menuIcons?: number;
   pendingMarker?: boolean;
   copilot?: boolean;
+  markup?: ReviewerMarkup;
 }
 
 export interface ReviewerMarkup {
@@ -151,9 +152,10 @@ const buildCopilotEffortPicker = (doc: Document) => {
 };
 
 const buildReviewerRow = (doc: Document, row: ReviewerRow, markup: ReviewerMarkup) => {
+  const rowMarkup = row.markup ?? markup;
   const element = doc.createElement("div");
-  element.className = markup.rowClass;
-  element.append(buildReviewerName(doc, row, markup));
+  element.className = rowMarkup.rowClass;
+  element.append(buildReviewerName(doc, row, rowMarkup));
   const notRequestedCopilot = row.copilot === true && row.tooltips.includes(COPILOT_REQUEST_TOOLTIP);
   if (notRequestedCopilot) element.append(...row.tooltips.map((text) => buildTooltip(doc, text)));
   else element.append(buildStatusIcon(doc, row));

@@ -87,6 +87,9 @@ const fakePage = () => {
     forgetEverything: () => {
       last = null;
     },
+    lastRequestBecomes: (request: LastRequest) => {
+      last = request;
+    },
   };
 };
 
@@ -95,13 +98,14 @@ interface PopupOptions {
   page: ReturnType<typeof fakePage>;
   lookUpGroup?: RequestTools["lookUpGroup"];
   askedBefore?: AskedBefore;
+  record?: RotationStore["record"];
 }
 
-const openPopup = ({ session, page, lookUpGroup, askedBefore = {} }: PopupOptions) => {
+const openPopup = ({ session, page, lookUpGroup, askedBefore = {}, record }: PopupOptions) => {
   const queryClient = createPopupQueryClient();
   const rotation = {
     load: vi.fn<RotationStore["load"]>().mockResolvedValue({}),
-    record: vi.fn<RotationStore["record"]>().mockResolvedValue(askedBefore),
+    record: vi.fn<RotationStore["record"]>(record ?? (() => Promise.resolve(askedBefore))),
     restore: vi.fn<RotationStore["restore"]>().mockResolvedValue(undefined),
   } satisfies RotationStore;
   const removeReviewers = vi.fn<RequestTools["removeReviewers"]>((members) =>
@@ -244,5 +248,132 @@ describe("useRequests Remove after the popup reopens", () => {
 
     expect(reopened.removeReviewers.mock.calls).toEqual([[["priya-nair", "maya-kowalski"]]]);
     expect(reopened.rotation.restore.mock.calls).toEqual([[{ "priya-nair": 100, "maya-kowalski": null }]]);
+  });
+
+  it("waits for the record of when each person was last asked before putting it back", async () => {
+    const page = fakePage();
+    let settle: (value: AskedBefore) => void = () => undefined;
+    const popup = openPopup({
+      session: sessionArea(),
+      page,
+      record: () => new Promise<AskedBefore>((resolve) => (settle = resolve)),
+    });
+    sendGroup(popup, payments);
+    await vi.waitFor(() => expect(page.requestReview).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      page.answer({ ok: true, outcome: outcome({ added: ["priya-nair", "maya-kowalski"] }) });
+      await Promise.resolve();
+    });
+    await vi.waitFor(() => expect(popup.result.current.message?.removable).toHaveLength(2));
+
+    const removing = act(() => popup.result.current.remove());
+    await vi.waitFor(() => expect(popup.removeReviewers).toHaveBeenCalledTimes(1));
+    settle({ "priya-nair": 100, "maya-kowalski": null });
+    await removing;
+
+    expect(popup.rotation.restore.mock.calls).toEqual([[{ "priya-nair": 100, "maya-kowalski": null }]]);
+  });
+});
+
+describe("useRequests keeping the outcome across a popup close", () => {
+  it("saves the outcome as finished before the record of when each person was last asked settles", async () => {
+    const session = sessionArea();
+    const page = fakePage();
+    const first = openPopup({
+      session,
+      page,
+      record: () => new Promise<AskedBefore>(() => undefined),
+    });
+    sendGroup(first, payments);
+    await vi.waitFor(() => expect(page.requestReview).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      page.answer({ ok: true, outcome: outcome({ added: ["priya-nair", "maya-kowalski"] }) });
+      await Promise.resolve();
+    });
+    await vi.waitFor(() => expect(first.result.current.message?.removable).toHaveLength(2));
+    first.unmount();
+
+    const kept = await pullRequestMemory(session, page.readLastRequest).loadOutcome(PULL_REQUEST);
+
+    expect(kept).toEqual({
+      message: {
+        headline: "Requested priya-nair, maya-kowalski from Payments",
+        details: "",
+        tone: "done",
+        removable: ["priya-nair", "maya-kowalski"],
+      },
+      askedBefore: {},
+      sending: null,
+    });
+  });
+
+  it("does not record again when the popup reopens after the outcome was saved", async () => {
+    const session = sessionArea();
+    const page = fakePage();
+    const first = openPopup({
+      session,
+      page,
+      record: () => new Promise<AskedBefore>(() => undefined),
+    });
+    sendGroup(first, payments);
+    await vi.waitFor(() => expect(page.requestReview).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      page.answer({ ok: true, outcome: outcome({ added: ["priya-nair", "maya-kowalski"] }) });
+      await Promise.resolve();
+    });
+    await vi.waitFor(() => expect(first.result.current.message?.removable).toHaveLength(2));
+    first.unmount();
+
+    const reopened = openPopup({ session, page });
+    await vi.waitFor(() => expect(reopened.result.current.message?.removable).toHaveLength(2));
+
+    expect(reopened.rotation.record).not.toHaveBeenCalled();
+  });
+});
+
+describe("useRequests when the page's last request is not the one sent", () => {
+  const stillClosedMessage = {
+    headline: "The popup closed while requesting from Payments",
+    details: "Check the Reviewers box on the pull request for what was sent.",
+    tone: "running",
+    removable: [],
+  };
+
+  it("does not show a reply to a request for different members as the outcome", async () => {
+    const session = sessionArea();
+    const page = fakePage();
+    const first = openPopup({ session, page });
+    sendGroup(first, payments);
+    await vi.waitFor(() => expect(page.requestReview).toHaveBeenCalledTimes(1));
+    first.unmount();
+    page.lastRequestBecomes({
+      members: ["river-chen"],
+      receivedAt: Date.now() + 1_000,
+      reply: { ok: true, outcome: outcome({ added: ["river-chen"] }) },
+    });
+
+    const reopened = openPopup({ session, page });
+
+    await vi.waitFor(() => expect(reopened.result.current.message).toEqual(stillClosedMessage));
+    expect(reopened.rotation.record).not.toHaveBeenCalled();
+  });
+
+  it("does not show a reply that arrived before the request was sent as the outcome", async () => {
+    const session = sessionArea();
+    const page = fakePage();
+    const first = openPopup({ session, page });
+    sendGroup(first, payments);
+    await vi.waitFor(() => expect(page.requestReview).toHaveBeenCalledTimes(1));
+    first.unmount();
+    page.lastRequestBecomes({
+      members: ["priya-nair", "maya-kowalski"],
+      receivedAt: 1,
+      reply: { ok: true, outcome: outcome({ added: ["priya-nair", "maya-kowalski"] }) },
+    });
+
+    const reopened = openPopup({ session, page });
+
+    await vi.waitFor(() => expect(reopened.result.current.message).toEqual(stillClosedMessage));
+    expect(reopened.rotation.record).not.toHaveBeenCalled();
   });
 });

@@ -323,6 +323,38 @@ describe("handleExtensionMessage reading the last request", () => {
     });
   });
 
+  it("keeps the first send's entry when a second request is refused while it is still running", async () => {
+    mountPullRequestPage(document);
+    const github = createFakeGitHub([
+      { id: 301, login: "river-chen" },
+      { id: 302, login: "priya-nair" },
+    ]);
+    const first = requestFrom(github.page, ["river-chen"]);
+    vi.setSystemTime(NOW + 5_000);
+
+    const refused = await requestFrom(github.page, ["priya-nair"]);
+    const whileRunning = await readLastRequest(github.page, "acme/widgets#7");
+    await first;
+    const afterwards = await readLastRequest(github.page, "acme/widgets#7");
+
+    expect(refused).toEqual({
+      ok: false,
+      error: "A review request is still running in this tab.",
+    });
+    expect(whileRunning).toEqual({
+      ok: true,
+      lastRequest: { members: ["river-chen"], receivedAt: NOW, reply: null },
+    });
+    expect(afterwards).toEqual({
+      ok: true,
+      lastRequest: {
+        members: ["river-chen"],
+        receivedAt: NOW,
+        reply: { ok: true, outcome: { ...nobodyRequested(), added: ["river-chen"] } },
+      },
+    });
+  });
+
   it("refuses a read that names no pull request", async () => {
     const github = createFakeGitHub([]);
 

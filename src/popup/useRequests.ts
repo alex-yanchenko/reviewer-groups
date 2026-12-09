@@ -86,6 +86,7 @@ export const useRequests = ({
   const mounted = useRef(true);
   const touched = useRef(false);
   const latest = useRef<KeptOutcome | null>(null);
+  const recordingOf = useRef<{ shown: KeptOutcome; recording: Promise<AskedBefore> } | null>(null);
 
   useEffect(() => {
     mounted.current = true;
@@ -123,8 +124,10 @@ export const useRequests = ({
       tone: "done",
       removable: reply.outcome.added,
     });
-    display(shown);
-    const askedBefore = await afterWriting(reply.outcome.added, reply.outcome.gone);
+    keep(shown);
+    const recording = afterWriting(reply.outcome.added, reply.outcome.gone);
+    recordingOf.current = { shown, recording };
+    const askedBefore = await recording;
     if (latest.current === shown) keep({ ...shown, askedBefore });
     return true;
   };
@@ -191,6 +194,11 @@ export const useRequests = ({
     return finishSend(reply, sending);
   };
 
+  const askedBeforeOnceRecorded = (removing: KeptOutcome): Promise<AskedBefore> =>
+    recordingOf.current?.shown === removing
+      ? recordingOf.current.recording
+      : Promise.resolve(removing.askedBefore);
+
   const remove = async (): Promise<void> => {
     const removing = latest.current;
     if (removing === null || removing.message.removable.length === 0) return;
@@ -203,7 +211,8 @@ export const useRequests = ({
     }
     keep(showing({ headline: describeRemoval(reply.outcome), details: "", tone: "done", removable: [] }));
     openRequests.unbump(reply.outcome.removed);
-    await rotation.restore(askedBeforeOf(removing.askedBefore, reply.outcome.removed)).catch(() => undefined);
+    const askedBefore = await askedBeforeOnceRecorded(removing);
+    await rotation.restore(askedBeforeOf(askedBefore, reply.outcome.removed)).catch(() => undefined);
     onWritten();
   };
 

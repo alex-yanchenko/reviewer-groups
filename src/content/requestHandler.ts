@@ -33,6 +33,7 @@ import {
 import {
   GitHubAnswerError,
   GitHubAnswerUnreadableError,
+  isWriteRunning,
   listReviewers,
   lookUpGroup,
   removeReviewersFrom,
@@ -102,8 +103,11 @@ const handleRequestReview = (page: GitHubPage, message: unknown): Promise<Reques
   }
   page.conversation.enterSession(parsed.data.session);
   const started: LastRequest = { members: parsed.data.members, receivedAt: Date.now(), reply: null };
-  const keepReply = (reply: RequestReviewReply | null) =>
+  const refusedBecauseAnotherWriteRuns = isWriteRunning();
+  const keepReply = (reply: RequestReviewReply | null) => {
+    if (refusedBecauseAnotherWriteRuns) return;
     keepLastRequest(page, parsed.data.pullRequest, { ...started, reply });
+  };
   keepReply(null);
   return requestFromThisPullRequest(page, parsed.data)
     .then((outcome): RequestReviewReply => ({ ok: true, outcome }), replyWithExpectedFailure)

@@ -507,6 +507,26 @@ describe("requestReviewFrom and the reviews already left", () => {
     expect(github.posts).toEqual([]);
   });
 
+  it("sends nothing when the Reviewers box names three reviewers and only two rows can be found", async () => {
+    const oneRowUnfindable: ReviewerRow[] = [
+      { login: "river-chen", tooltips: ["river-chen requested changes", "Re-request review"] },
+      { login: "sam-okafor", tooltips: ["sam-okafor approved these changes"] },
+      {
+        login: "leo-martins",
+        tooltips: [],
+        pendingMarker: true,
+        markup: { rowClass: "Box-row", nameAttribute: "data-assignee-name" },
+      },
+    ];
+    mountPullRequestPage(document, { reviewerRows: oneRowUnfindable });
+    const github = createFakeGitHub(team(), { conversation: { reviewerRows: oneRowUnfindable } });
+
+    await expect(requestReviewFrom(github.page, ["priya-nair"], [])).rejects.toThrow(
+      new ReviewsUnreadableError(),
+    );
+    expect(github.posts).toEqual([]);
+  });
+
   it("sends nothing when the Reviewers box names nobody and does not say there are no reviews", async () => {
     mountPullRequestPage(document, { reviewerRows: reviewedRows });
     const github = createFakeGitHub(team(), {

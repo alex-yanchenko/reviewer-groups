@@ -312,6 +312,8 @@ const requestLookedUpMembers = async (
 
 let writeRunning = false;
 
+export const isWriteRunning = (): boolean => writeRunning;
+
 const withWriteLock = async <Result>(write: () => Promise<Result>): Promise<Result> => {
   if (writeRunning) throw new RequestInProgressError();
   writeRunning = true;

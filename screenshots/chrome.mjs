@@ -20,6 +20,7 @@ const HEADLESS_FLAGS = [
   "--disable-gpu",
   "--force-device-scale-factor=1",
   "--allow-file-access-from-files",
+  ...(process.env.CHROME_FLAGS ?? "").split(" ").filter(Boolean),
 ];
 
 export const bundlePages = (entries) =>
@@ -45,8 +46,10 @@ export const runHeadlessChrome = ({ width, height, flags, url }) =>
 
 class ChromeDidNotStartError extends Error {
   name = "ChromeDidNotStartError";
-  constructor() {
-    super(`${chrome} did not open a DevTools port. Set CHROME_PATH to a Chrome or Chromium binary.`);
+  constructor(chromeSaid) {
+    super(
+      `${chrome} did not open a DevTools port. Set CHROME_PATH to a Chrome or Chromium binary, and CHROME_FLAGS to any flags it needs. Chrome said:\n${chromeSaid}`,
+    );
   }
 }
 
@@ -57,14 +60,26 @@ class DevToolsCallError extends Error {
   }
 }
 
-const devToolsPort = async (profile) => {
+const devToolsPort = async (profile, chromeSaid) => {
   for (let attempt = 0; attempt < 100; attempt += 1) {
     const written = await readFile(join(profile, "DevToolsActivePort"), "utf8").catch(() => "");
     const [port] = written.split("\n");
     if (port) return port;
     await sleep(100);
   }
-  throw new ChromeDidNotStartError();
+  throw new ChromeDidNotStartError(chromeSaid());
+};
+
+const lastWordsOf = (browser) => {
+  let said = "";
+  browser.stderr.setEncoding("utf8");
+  browser.stderr.on("data", (chunk) => {
+    said = `${said}${chunk}`.slice(-4000);
+  });
+  browser.on("error", (error) => {
+    said = `${said}${error.message}`;
+  });
+  return () => said;
 };
 
 const connect = async (webSocketUrl) => {
@@ -101,9 +116,13 @@ export const launchChrome = async () => {
   const browser = spawn(
     chrome,
     [...HEADLESS_FLAGS, "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"],
-    { stdio: "ignore" },
+    { stdio: ["ignore", "ignore", "pipe"] },
   );
-  const port = await devToolsPort(profile);
+  const chromeSaid = lastWordsOf(browser);
+  const port = await devToolsPort(profile, chromeSaid).catch((error) => {
+    browser.kill();
+    throw error;
+  });
   const endpoint = `http://127.0.0.1:${port}`;
   return {
     openPage: async () => {

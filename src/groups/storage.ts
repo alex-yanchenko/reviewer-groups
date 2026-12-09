@@ -121,16 +121,23 @@ export class SyncItemTooLargeError extends Error {
 const itemBytes = (key: string, value: unknown): number =>
   new TextEncoder().encode(key + JSON.stringify(value)).length;
 
-const checkSyncQuota = (stored: Record<string, unknown>, items: Record<string, unknown>, groups: Group[]) => {
-  for (const group of groups) {
-    for (const [key, value] of groupItems(group, stored)) {
-      if (itemBytes(key, value) > SYNC_QUOTA_BYTES_PER_ITEM) throw new SyncItemTooLargeError(group.name);
-    }
-  }
+export const fitsOneSyncItem = (key: string, value: unknown): boolean =>
+  itemBytes(key, value) <= SYNC_QUOTA_BYTES_PER_ITEM;
+
+export const checkSyncTotals = (stored: Record<string, unknown>, items: Record<string, unknown>): void => {
   const afterWrite = { ...stored, ...items };
   if (Object.keys(afterWrite).length > SYNC_MAX_ITEMS) throw new SyncItemCountError();
   const bytes = Object.entries(afterWrite).reduce((total, [key, value]) => total + itemBytes(key, value), 0);
   if (bytes > SYNC_QUOTA_BYTES) throw new SyncQuotaError(bytes);
+};
+
+const checkSyncQuota = (stored: Record<string, unknown>, items: Record<string, unknown>, groups: Group[]) => {
+  for (const group of groups) {
+    for (const [key, value] of groupItems(group, stored)) {
+      if (!fitsOneSyncItem(key, value)) throw new SyncItemTooLargeError(group.name);
+    }
+  }
+  checkSyncTotals(stored, items);
 };
 
 const keysToRemove = (

@@ -1,58 +1,54 @@
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { isPersonLogin } from "../groups/group";
-import type { Draft } from "./draft";
-import { isTicked } from "./selection";
-import type { Reviewers } from "./useReviewerList";
+import type { PullRequestReviews } from "./groupHints";
+import type { Ticks } from "./pullRequestMemory";
+import { tickLogins } from "./selection";
 
-export const requestedHere = (reviewers: Reviewers): string[] =>
-  reviewers.state === "ready" && reviewers.query === ""
-    ? reviewers.candidates
-        .filter((candidate) => candidate.requested && (candidate.team || isPersonLogin(candidate.login)))
-        .map((candidate) => candidate.login)
-    : [];
-
-export const loginsTickedHere = (draft: Draft, pullRequest: string | null): string[] =>
-  draft.firstRunTicked?.pullRequest === pullRequest
-    ? draft.firstRunTicked.logins.filter((login) => isTicked(draft.selection, login))
-    : [];
+const requestedHere = (reviews: PullRequestReviews): string[] =>
+  reviews.requested.filter((login) => login.includes("/") || isPersonLogin(login));
 
 export const useFirstRunTicks = ({
   active,
-  reviewers,
-  draftReady,
-  pullRequest,
-  tickedOn,
-  tick,
+  reviews,
+  ticksReady,
+  ticks,
+  changeTicks,
 }: {
   active: boolean;
-  reviewers: Reviewers;
-  draftReady: boolean;
-  pullRequest: string | null;
-  tickedOn: string | undefined;
-  tick: (pullRequest: string, logins: string[]) => void;
+  reviews: PullRequestReviews | null;
+  ticksReady: boolean;
+  ticks: Ticks;
+  changeTicks: (change: (current: Ticks) => Ticks) => void;
 }): void => {
-  const done = useRef(false);
-
   useEffect(() => {
-    if (done.current || pullRequest === null || tickedOn === pullRequest) return;
-    if (!active || !draftReady || reviewers.state !== "ready") return;
-    done.current = true;
-    tick(pullRequest, requestedHere(reviewers));
-  }, [active, reviewers, draftReady, pullRequest, tickedOn, tick]);
+    if (!active || !ticksReady || ticks.seeded || reviews === null) return;
+    changeTicks((current) => ({
+      ...current,
+      people: tickLogins(current.people, requestedHere(reviews)),
+      seeded: true,
+    }));
+  }, [active, reviews, ticksReady, ticks.seeded, changeTicks]);
 };
 
-export function FirstRunIntro({ onPullRequest, ticked }: { onPullRequest: boolean; ticked: number }) {
+export function FirstRunIntro({
+  onPullRequest,
+  onNewGroup,
+}: {
+  onPullRequest: boolean;
+  onNewGroup: () => void;
+}) {
   return (
-    <section className="panel" aria-label="Getting started">
-      <p>Tick people and request them in one click.</p>
-      <p>Save the people you ask often as a group: next time it is the toolbar icon, then the group.</p>
-      {onPullRequest && ticked > 0 && (
-        <p className="hint">The {ticked} already requested here are ticked, so Save as group keeps them.</p>
-      )}
+    <section className="intro" aria-label="Getting started">
+      <p>
+        <strong>Save the people you ask often as a group.</strong> Next time it is one click.
+      </p>
       {!onPullRequest && (
-        <p className="hint">
-          Open a pull request to see everyone you can request, or type logins with New group.
-        </p>
+        <>
+          <p className="note">Open a pull request to see everyone you can request, or start a group here.</p>
+          <button type="button" className="btn btn-primary" onClick={onNewGroup}>
+            New group
+          </button>
+        </>
       )}
     </section>
   );

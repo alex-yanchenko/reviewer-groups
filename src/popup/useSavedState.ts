@@ -147,5 +147,6 @@ export const useSavedState = ({
     updateDirectory,
     updateDraft,
     changeGroups,
+    clearNotice: () => setNotice(""),
   };
 };

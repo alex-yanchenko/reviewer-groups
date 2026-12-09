@@ -19,6 +19,9 @@
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test"
   },
   "dependencies": {
+    "@atlaskit/pragmatic-drag-and-drop": "^4.0.0",
+    "@atlaskit/pragmatic-drag-and-drop-auto-scroll": "^3.2.1",
+    "@atlaskit/pragmatic-drag-and-drop-hitbox": "^3.0.0",
     "@tanstack/react-query": "^5.107.1",
     "@webext-core/messaging": "^4.0.1",
     "@wxt-dev/storage": "^1.3.0",

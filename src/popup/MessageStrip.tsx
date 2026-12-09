@@ -1,0 +1,49 @@
+import { CloseIcon } from "./icons";
+import type { StripMessage } from "./pullRequestMemory";
+
+export function MessageStrip({
+  message,
+  working,
+  removing,
+  locked,
+  onRemove,
+  onDismiss,
+}: {
+  message: StripMessage | null;
+  working: string;
+  removing: boolean;
+  locked: boolean;
+  onRemove: () => void;
+  onDismiss: () => void;
+}) {
+  if (working.length > 0) {
+    return (
+      <div className="strip strip-running" role="status">
+        <span className="strip-text">{working}</span>
+      </div>
+    );
+  }
+  if (message === null) return null;
+  return (
+    <div className={`strip strip-${message.tone}`} role="status">
+      <span className="strip-text">
+        <span className="strip-headline">{message.headline}</span>
+        {message.details && <small className="strip-details">{message.details}</small>}
+      </span>
+      {message.removable.length > 0 && (
+        <button type="button" className="strip-action" disabled={locked} onClick={onRemove}>
+          {removing ? "Removing…" : "Remove"}
+        </button>
+      )}
+      <button
+        type="button"
+        className="icon-button strip-dismiss"
+        aria-label="Dismiss"
+        title="Dismiss"
+        onClick={onDismiss}
+      >
+        <CloseIcon />
+      </button>
+    </div>
+  );
+}

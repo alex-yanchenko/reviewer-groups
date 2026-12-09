@@ -1,47 +1,53 @@
-import { askSchema, type GroupOptions } from "../groups/group";
-import { linksToRepository, parseRepoPatterns } from "../groups/repoPatterns";
-
-export interface GroupSettingsText {
-  repos: string;
-  ask: string;
-}
+import { askSchema, type Group, type GroupOptions } from "../groups/group";
+import { parseRepoPatterns } from "../groups/repoPatterns";
+import type { GroupEdit } from "./draft";
 
 const WHOLE_NUMBER = /^\d+$/;
 
-export const settingsTextOf = (options: GroupOptions | undefined): GroupSettingsText => ({
-  repos: (options?.repos ?? []).join(", "),
-  ask: options?.ask === undefined ? "" : String(options.ask),
+const ASK_PROBLEM = "Ask a whole number of people, 1 or more, or choose Everyone.";
+
+export const editOf = (group: Group): GroupEdit => ({
+  groupId: group.id,
+  name: group.name,
+  members: [...group.members],
+  ask: group.ask === undefined ? "" : String(group.ask),
+  repos: (group.repos ?? []).join(", "),
+  fromTicks: false,
 });
 
-const readAsk = (text: string): GroupOptions | string => {
+export const newEdit = (members: string[] = [], fromTicks = false): GroupEdit => ({
+  groupId: null,
+  name: "",
+  members,
+  ask: "",
+  repos: "",
+  fromTicks,
+});
+
+const readAsk = (text: string, asksSome: boolean): GroupOptions | string => {
+  if (!asksSome) return {};
   const trimmed = text.trim();
-  if (trimmed === "") return {};
   const ask = askSchema.safeParse(WHOLE_NUMBER.test(trimmed) ? Number(trimmed) : Number.NaN);
-  return ask.success
-    ? { ask: ask.data }
-    : "Ask a whole number of people, 1 or more, or leave it empty for everyone.";
+  return ask.success ? { ask: ask.data } : ASK_PROBLEM;
 };
 
-export const readGroupSettings = (text: GroupSettingsText): GroupOptions | string => {
-  const { patterns, invalid } = parseRepoPatterns(text.repos);
-  if (invalid.length > 0) return `Not owner/repo or owner/* patterns: ${invalid.join(", ")}`;
-  const ask = readAsk(text.ask);
-  if (typeof ask === "string") return ask;
-  return { ...(patterns.length > 0 ? { repos: patterns } : {}), ...ask };
-};
-
-export interface PlacedGroup<G> {
-  group: G;
-  linked: boolean;
+export interface EditedGroup {
+  name: string;
+  members: string[];
+  options: GroupOptions;
 }
 
-export const placeForRepository = <G extends GroupOptions>(
-  groups: readonly G[],
-  repository: string | null,
-): PlacedGroup<G>[] => {
-  const placed = groups.map((group) => ({
-    group,
-    linked: repository !== null && linksToRepository(group.repos, repository),
-  }));
-  return [...placed.filter(({ linked }) => linked), ...placed.filter(({ linked }) => !linked)];
+export const readGroupEdit = (edit: GroupEdit, asksSome: boolean): EditedGroup | string => {
+  const name = edit.name.trim();
+  if (name.length === 0) return "Give the group a name.";
+  if (edit.members.length === 0) return "Add at least one GitHub login.";
+  const { patterns, invalid } = parseRepoPatterns(edit.repos);
+  if (invalid.length > 0) return `Not owner/repo or owner/* patterns: ${invalid.join(", ")}`;
+  const ask = readAsk(edit.ask, asksSome);
+  if (typeof ask === "string") return ask;
+  return {
+    name,
+    members: edit.members,
+    options: { ...(patterns.length > 0 ? { repos: patterns } : {}), ...ask },
+  };
 };

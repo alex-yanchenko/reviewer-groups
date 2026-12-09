@@ -1,6 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createRoot } from "react-dom/client";
-import { changesGroups, loadGroups, saveGroups, type StorageArea } from "../../groups/storage";
 import type {
   ListReviewersReply,
   LookUpGroupReply,
@@ -15,39 +14,14 @@ import {
   removeReviewersInTab,
   requestReviewInTab,
 } from "../../popup/activeTab";
-import { App, type DirectoryStore, type DraftStore, type WatchedGroupStore } from "../../popup/App";
-import { loadDirectory, saveDirectory } from "../../popup/directory";
-import { loadDraft, saveDraft } from "../../popup/draft";
+import { App } from "../../popup/App";
 import { OpenRequestCounter } from "../../popup/openRequestCounter";
+import { pullRequestMemory } from "../../popup/pullRequestMemory";
 import { createPopupQueryClient } from "../../popup/queryClient";
 import { rotationStore } from "../../popup/rotation";
-import { directoryItem, draftItem, lastAskedItem } from "../../popup/storedItems";
+import { lastAskedItem } from "../../popup/storedItems";
 import "../../popup/popup.css";
-
-const syncArea: StorageArea = chrome.storage.sync;
-const sessionArea: StorageArea = chrome.storage.session;
-
-const store: WatchedGroupStore = {
-  load: () => loadGroups(syncArea),
-  save: (groups, deletedIds) => saveGroups(syncArea, groups, deletedIds),
-  watch: (onChange) => {
-    const listener = (changes: Record<string, chrome.storage.StorageChange>) => {
-      if (changesGroups(Object.keys(changes))) onChange();
-    };
-    chrome.storage.sync.onChanged.addListener(listener);
-    return () => chrome.storage.sync.onChanged.removeListener(listener);
-  },
-};
-
-const drafts: DraftStore = {
-  load: () => loadDraft(draftItem),
-  save: (draft) => saveDraft(draftItem, draft),
-};
-
-const directory: DirectoryStore = {
-  load: () => loadDirectory(directoryItem),
-  save: (people) => saveDirectory(directoryItem, people),
-};
+import { directoryStore, draftStore, groupStore, repoOrderStore, sessionArea, tabStore } from "./stores";
 
 const NO_TAB = { ok: false, error: "No active tab." } as const;
 
@@ -81,9 +55,12 @@ const mount = async () => {
   createRoot(container).render(
     <QueryClientProvider client={queryClient}>
       <App
-        store={store}
-        drafts={drafts}
-        directory={directory}
+        store={groupStore}
+        drafts={draftStore}
+        directory={directoryStore}
+        repoOrders={repoOrderStore}
+        memory={pullRequestMemory(sessionArea)}
+        lastTab={tabStore}
         newId={() => crypto.randomUUID()}
         pullRequest={pullRequest}
         requestReview={requestReview}

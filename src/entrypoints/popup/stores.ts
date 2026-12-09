@@ -1,5 +1,10 @@
-import { loadRepoOrder, REPO_ORDER_KEY_PREFIX, saveRepoOrder } from "../../groups/repoOrder";
-import { changesGroups, loadGroups, saveGroups, type StorageArea } from "../../groups/storage";
+import { loadRepoOrder, saveRepoOrder } from "../../groups/repoOrder";
+import {
+  changesGroups,
+  REPO_ORDER_KEY_PREFIX,
+  syncedGroupStore,
+  type StorageArea,
+} from "../../groups/storage";
 import type { DirectoryStore, DraftStore, WatchedGroupStore } from "../../popup/App";
 import { loadDirectory, saveDirectory } from "../../popup/directory";
 import { loadDraft, saveDraft } from "../../popup/draft";
@@ -19,8 +24,7 @@ const watchSync = (isRelevant: (changedKeys: string[]) => boolean) => (onChange:
 };
 
 export const groupStore: WatchedGroupStore = {
-  load: () => loadGroups(syncArea),
-  save: (groups, deletedIds) => saveGroups(syncArea, groups, deletedIds),
+  ...syncedGroupStore(syncArea),
   watch: watchSync(changesGroups),
 };
 

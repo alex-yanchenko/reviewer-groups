@@ -6,6 +6,7 @@ import {
   GROUP_ORDER_KEY,
   loadGroups,
   saveGroups,
+  syncedGroupStore,
   type StorageArea,
 } from "../groups/storage";
 import { EMPTY_DIRECTORY } from "./directory";
@@ -89,6 +90,32 @@ describe("useSavedState saving groups", () => {
         unreadableNames: [],
       }),
     );
+  });
+
+  it("keeps another device's edit and delete made while a reorder here waited to be saved", async () => {
+    const { area, stored } = memoryArea(storedGroups([payments, frontend, mobile]));
+    const { watch, announce } = watching();
+    const store: WatchedGroupStore = { ...syncedGroupStore(area), watch };
+    const { result } = renderSavedState(store);
+    await vi.waitFor(() => expect(result.current.groups).toEqual([payments, frontend, mobile]));
+    const renamedElsewhere: Group = { ...payments, name: "Payments core" };
+    Object.assign(stored, {
+      [GROUP_ORDER_KEY]: ["g1", "g2"],
+      [`${GROUP_KEY_PREFIX}g1`]: renamedElsewhere,
+    });
+    Reflect.deleteProperty(stored, `${GROUP_KEY_PREFIX}remote`);
+
+    act(() => result.current.changeGroups((groups) => [...groups].reverse()));
+    act(() => announce());
+
+    await vi.waitFor(() =>
+      expect(stored).toEqual({
+        [GROUP_ORDER_KEY]: ["g2", "g1"],
+        [`${GROUP_KEY_PREFIX}g1`]: renamedElsewhere,
+        [`${GROUP_KEY_PREFIX}g2`]: frontend,
+      }),
+    );
+    await vi.waitFor(() => expect(result.current.groups).toEqual([frontend, renamedElsewhere]));
   });
 
   it("names only the group deleted in this action as deleted", async () => {

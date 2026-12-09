@@ -8,6 +8,7 @@ import {
   LEGACY_GROUPS_KEY,
   loadGroups,
   saveGroups,
+  syncedGroupStore,
   SyncQuotaError,
   type StorageArea,
 } from "./storage";
@@ -302,7 +303,7 @@ describe("saveGroups", () => {
   it("keeps a stored group it cannot read, with its options, instead of deleting it", async () => {
     const fromLaterVersion = { id: "later", name: "Later", members: [], everyoneInOrg: true };
     const { area, set, remove } = buildArea({
-      [GROUP_ORDER_KEY]: ["later", "g1", "missing"],
+      [GROUP_ORDER_KEY]: ["later", "g1"],
       [`${GROUP_KEY_PREFIX}later`]: fromLaterVersion,
       [`${GROUP_OPTIONS_KEY_PREFIX}later`]: { ask: 1 },
       [`${GROUP_KEY_PREFIX}g1`]: backend,
@@ -318,6 +319,163 @@ describe("saveGroups", () => {
     expect(remove).not.toHaveBeenCalled();
   });
 
+  it("keeps an id in the order whose group key has not synced yet", async () => {
+    const { area, set } = buildArea({
+      [GROUP_ORDER_KEY]: ["g1", "arriving"],
+      [`${GROUP_KEY_PREFIX}g1`]: backend,
+    });
+
+    await saveGroups(area, [backend, frontend]);
+
+    expect(set).toHaveBeenCalledWith({
+      [GROUP_ORDER_KEY]: ["g1", "g2", "arriving"],
+      [`${GROUP_KEY_PREFIX}g1`]: backend,
+      [`${GROUP_KEY_PREFIX}g2`]: frontend,
+    });
+  });
+
+  it("puts a stored group missing from the order back into it", async () => {
+    const orphan: Group = { id: "orphan", name: "Mobile", members: ["ada-park"] };
+    const { area, set } = buildArea({
+      [GROUP_ORDER_KEY]: ["g1"],
+      [`${GROUP_KEY_PREFIX}g1`]: backend,
+      [`${GROUP_KEY_PREFIX}orphan`]: orphan,
+    });
+
+    await saveGroups(area, [backend]);
+
+    expect(set).toHaveBeenCalledWith({
+      [GROUP_ORDER_KEY]: ["g1", "orphan"],
+      [`${GROUP_KEY_PREFIX}g1`]: backend,
+    });
+  });
+
+  it("takes a deleted group out of every repository's order, and drops an order left empty", async () => {
+    const { area, set, remove } = buildArea({
+      [GROUP_ORDER_KEY]: ["g1", "g2"],
+      [`${GROUP_KEY_PREFIX}g1`]: backend,
+      [`${GROUP_KEY_PREFIX}g2`]: frontend,
+      "repoOrder:northwind/storefront": ["g2", "g1"],
+      "repoOrder:northwind/checkout": ["g2"],
+      "repoOrder:northwind/docs": ["g1"],
+    });
+
+    await saveGroups(area, [backend], ["g2"]);
+
+    expect(set).toHaveBeenCalledWith({
+      [GROUP_ORDER_KEY]: ["g1"],
+      [`${GROUP_KEY_PREFIX}g1`]: backend,
+      "repoOrder:northwind/storefront": ["g1"],
+    });
+    expect(remove).toHaveBeenCalledWith([`${GROUP_KEY_PREFIX}g2`, "repoOrder:northwind/checkout"]);
+  });
+});
+
+describe("loadGroups and groups missing from the order", () => {
+  it("shows a stored group the order does not list, after the ordered groups", async () => {
+    const orphan: Group = { id: "orphan", name: "Mobile", members: ["ada-park"] };
+    const { area } = buildArea({
+      [GROUP_ORDER_KEY]: ["g2", "g1"],
+      [`${GROUP_KEY_PREFIX}orphan`]: orphan,
+      [`${GROUP_KEY_PREFIX}g1`]: backend,
+      [`${GROUP_KEY_PREFIX}g2`]: frontend,
+    });
+
+    expect(await loadGroups(area)).toEqual({
+      groups: [frontend, backend, orphan],
+      unreadable: 0,
+      unreadableNames: [],
+    });
+  });
+});
+
+describe("syncedGroupStore", () => {
+  const sharedArea = (initial: Record<string, unknown>) => {
+    const stored: Record<string, unknown> = { ...initial };
+    const area: StorageArea = {
+      get: () => Promise.resolve({ ...stored }),
+      set: (items) => {
+        Object.assign(stored, items);
+        return Promise.resolve();
+      },
+      remove: (keys) => {
+        for (const key of keys) Reflect.deleteProperty(stored, key);
+        return Promise.resolve();
+      },
+    };
+    return { area, stored };
+  };
+
+  const bothStored = () => ({
+    [GROUP_ORDER_KEY]: ["g1", "g2"],
+    [`${GROUP_KEY_PREFIX}g1`]: backend,
+    [`${GROUP_KEY_PREFIX}g2`]: frontend,
+  });
+
+  it("writes only the order on a reorder, keeping another device's edit of a group made since the load", async () => {
+    const { area, stored } = sharedArea(bothStored());
+    const store = syncedGroupStore(area);
+    const [loadedBackend, loadedFrontend] = (await store.load()).groups;
+    const renamedElsewhere: Group = { ...frontend, name: "Frontend web" };
+    stored[`${GROUP_KEY_PREFIX}g2`] = renamedElsewhere;
+
+    await store.save([loadedFrontend, loadedBackend].filter((group) => group !== undefined));
+
+    expect(stored).toEqual({
+      [GROUP_ORDER_KEY]: ["g2", "g1"],
+      [`${GROUP_KEY_PREFIX}g1`]: backend,
+      [`${GROUP_KEY_PREFIX}g2`]: renamedElsewhere,
+    });
+  });
+
+  it("writes the group an edit changed and leaves the others as stored", async () => {
+    const { area, stored } = sharedArea(bothStored());
+    const store = syncedGroupStore(area);
+    const [, loadedFrontend] = (await store.load()).groups;
+    const renamedElsewhere: Group = { ...frontend, name: "Frontend web" };
+    stored[`${GROUP_KEY_PREFIX}g2`] = renamedElsewhere;
+    const renamedHere: Group = { ...backend, name: "Backend team" };
+
+    await store.save([renamedHere, loadedFrontend].filter((group) => group !== undefined));
+
+    expect(stored).toEqual({
+      [GROUP_ORDER_KEY]: ["g1", "g2"],
+      [`${GROUP_KEY_PREFIX}g1`]: renamedHere,
+      [`${GROUP_KEY_PREFIX}g2`]: renamedElsewhere,
+    });
+  });
+
+  it("never brings back a group another device deleted since the load", async () => {
+    const { area, stored } = sharedArea(bothStored());
+    const store = syncedGroupStore(area);
+    const [loadedBackend, loadedFrontend] = (await store.load()).groups;
+    stored[GROUP_ORDER_KEY] = ["g1"];
+    Reflect.deleteProperty(stored, `${GROUP_KEY_PREFIX}g2`);
+
+    await store.save([loadedFrontend, loadedBackend].filter((group) => group !== undefined));
+
+    expect(stored).toEqual({
+      [GROUP_ORDER_KEY]: ["g1"],
+      [`${GROUP_KEY_PREFIX}g1`]: backend,
+    });
+  });
+
+  it("writes every group the first time it saves groups read from the first version's single key", async () => {
+    const { area, stored } = sharedArea({ [LEGACY_GROUPS_KEY]: [backend, frontend] });
+    const store = syncedGroupStore(area);
+    const { groups } = await store.load();
+
+    await store.save(groups);
+
+    expect(stored).toEqual({
+      [GROUP_ORDER_KEY]: ["g1", "g2"],
+      [`${GROUP_KEY_PREFIX}g1`]: backend,
+      [`${GROUP_KEY_PREFIX}g2`]: frontend,
+    });
+  });
+});
+
+describe("saveGroups quota", () => {
   it("refuses a save over Chrome's sync quota before writing anything", async () => {
     const crowd = Array.from({ length: 60 }, (_, index) => ({
       id: `g${index}`,

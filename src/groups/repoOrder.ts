@@ -1,7 +1,5 @@
 import * as z from "zod/mini";
-import { checkSyncTotals, fitsOneSyncItem, type StorageArea } from "./storage";
-
-export const REPO_ORDER_KEY_PREFIX = "repoOrder:";
+import { checkSyncTotals, fitsOneSyncItem, REPO_ORDER_KEY_PREFIX, type StorageArea } from "./storage";
 
 const repoOrderSchema = z.array(z.string());
 

@@ -36,7 +36,7 @@ export const useRepoOrder = (store: RepoOrderStore, repository: string | null) =
 
   const saveOrder = useCallback(
     (next: string[]) => {
-      if (repository === null) return;
+      if (repository === null || !loaded) return;
       setIds(next);
       setProblem("");
       void saves
@@ -45,12 +45,12 @@ export const useRepoOrder = (store: RepoOrderStore, repository: string | null) =
           setProblem(`The order for ${repository} could not be saved: ${messageOf(error)}`),
         );
     },
-    [store, repository, saves],
+    [store, repository, saves, loaded],
   );
 
   const forget = (forgotten: string[]) => {
     const remaining = ids.filter((id) => !forgotten.includes(id));
-    if (loaded && remaining.length < ids.length) saveOrder(remaining);
+    if (remaining.length < ids.length) saveOrder(remaining);
   };
 
   const clearProblem = useCallback(() => setProblem(""), []);

@@ -34,7 +34,14 @@ function EditorFooter({
   const [confirming, setConfirming] = useState(false);
   if (confirming) {
     return (
-      <footer className="footer">
+      <footer
+        className="footer"
+        onKeyDown={(event) => {
+          if (event.key !== "Escape") return;
+          event.stopPropagation();
+          setConfirming(false);
+        }}
+      >
         <ConfirmDelete groupName={groupName} onCancel={() => setConfirming(false)} onDelete={onDelete} />
       </footer>
     );
@@ -97,7 +104,12 @@ export function GroupEditor({
   };
 
   return (
-    <>
+    <div
+      className="editor-view"
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && !event.defaultPrevented) actions.onCancel();
+      }}
+    >
       <BackHeader title={edit.groupId === null ? "New group" : "Edit group"} onBack={actions.onCancel} />
       <div className="scroll editor">
         <label className="field">
@@ -148,6 +160,6 @@ export function GroupEditor({
         onSave={save}
         onDelete={actions.onDelete}
       />
-    </>
+    </div>
   );
 }

@@ -6,6 +6,7 @@ import {
   docs,
   footer,
   frontend,
+  groupBox,
   groupRow,
   onThePullRequest,
   outcome,
@@ -116,7 +117,7 @@ describe("App after a request", () => {
     fireEvent.click(await within(await footer()).findByRole("button", { name: "Request 2" }));
 
     expect((await strip()).textContent).toContain("GitHub answered 422.");
-    expect(screen.getByRole<HTMLInputElement>("checkbox", { name: "Select Docs" }).checked).toBe(true);
+    expect(screen.getByRole<HTMLInputElement>("checkbox", { name: groupBox("Docs") }).checked).toBe(true);
   });
 
   it("reads the pull request again after a request, so the hints follow", async () => {

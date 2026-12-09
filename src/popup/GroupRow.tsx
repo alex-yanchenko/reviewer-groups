@@ -2,7 +2,7 @@ import type { Group } from "../groups/group";
 import type { ReviewState } from "../messages";
 import { FaceStack } from "./Face";
 import type { Directory } from "./directory";
-import { countLabel, hintFor, type GroupStanding } from "./groupHints";
+import { countLabel, describeHint, hintFor, type GroupHint, type GroupStanding } from "./groupHints";
 import { GroupMenu, type GroupMenuActions } from "./GroupMenu";
 import { GripIcon, SendIcon } from "./icons";
 import { useSortableRow } from "./useSortableRows";
@@ -26,24 +26,28 @@ const DOT_CLASS: Record<ReviewState, string> = {
   commented: "dot dot-commented",
 };
 
-function Hint({ standing }: { standing: GroupStanding | null }) {
-  if (standing === null) return null;
-  const hint = hintFor(standing);
+const hintOf = (standing: GroupStanding | null): GroupHint =>
+  standing === null ? { kind: "none" } : hintFor(standing);
+
+function Hint({ hint }: { hint: GroupHint }) {
   if (hint.kind === "none") return null;
   return (
     <span className="hint">
       {hint.kind === "reviewed" && <span className={DOT_CLASS[hint.reviewState]} aria-hidden="true" />}
-      {hint.kind === "reviewed" ? `${hint.count} reviewed` : `${hint.count} requested`}
+      {describeHint(hint)}
     </span>
   );
 }
 
 function MemberCount({ group, goneMembers }: { group: Group; goneMembers: number }) {
-  const { text, title } = countLabel(group);
+  const { text, title, name } = countLabel(group);
+  const gone = goneMembers > 0 ? `, ${goneMembers} no longer on GitHub` : "";
   return (
     <span
+      role="img"
       className={goneMembers > 0 ? "count count-gone" : "count"}
-      title={goneMembers > 0 ? `${title}, ${goneMembers} no longer on GitHub` : title}
+      aria-label={`${name}${gone}`}
+      title={`${title}${gone}`}
     >
       {text}
     </span>
@@ -75,6 +79,7 @@ function SendOrOnIt({
       type="button"
       className={sending ? "send send-busy" : "send"}
       aria-label={`Request ${group.name}`}
+      aria-busy={sending}
       title={standing === null ? `Request ${group.name}` : `Request ${standing.wouldAsk} from ${group.name}`}
       disabled={locked}
       onClick={onSend}
@@ -105,6 +110,8 @@ export function GroupRow({
     enabled: true,
   });
   const tickId = `tick-${section}-${group.id}`;
+  const hint = hintOf(state.standing);
+  const hintText = describeHint(hint);
   const classes = [
     "row",
     state.ticked ? "row-ticked" : "",
@@ -114,7 +121,7 @@ export function GroupRow({
   ].filter((name) => name.length > 0);
 
   return (
-    <li ref={rowRef} className={classes.join(" ")} aria-label={group.name}>
+    <li ref={rowRef} className={classes.join(" ")} aria-label={group.name} data-group-id={group.id}>
       <span ref={handleRef} className="grip" title="Drag to reorder" aria-hidden="true">
         <GripIcon />
       </span>
@@ -123,7 +130,7 @@ export function GroupRow({
           id={tickId}
           type="checkbox"
           className="tick"
-          aria-label={`Select ${group.name}`}
+          aria-label={hintText === "" ? group.name : `${group.name}, ${hintText}`}
           checked={state.ticked}
           onChange={actions.onToggle}
         />
@@ -131,7 +138,7 @@ export function GroupRow({
       {canRequest ? (
         <label htmlFor={tickId} className="grow">
           <span className="name">{group.name}</span>
-          <Hint standing={state.standing} />
+          <Hint hint={hint} />
         </label>
       ) : (
         <span className="grow">

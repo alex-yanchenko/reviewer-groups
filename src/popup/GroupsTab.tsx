@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef } from "react";
 import type { Group } from "../groups/group";
 import { orderLinkedGroups } from "../groups/repoOrder";
 import { linksToRepository } from "../groups/repoPatterns";
@@ -6,6 +6,7 @@ import type { Directory } from "./directory";
 import { GroupSection, type GroupRowHandlers } from "./GroupSection";
 import { SearchIcon } from "./icons";
 import { RepositoryListEditor } from "./RepositoryListEditor";
+import type { GroupsView } from "./useGroupsView";
 import { useAutoScroll } from "./useSortableRows";
 
 export interface GroupsTabProps {
@@ -19,6 +20,7 @@ export interface GroupsTabProps {
   onReorderRepository: (ids: string[]) => void;
   onNewGroup: () => void;
   onLinkRepository: (group: Group, linked: boolean) => void;
+  view: GroupsView;
 }
 
 const matchesFilter = (filter: string) => (group: Group) =>
@@ -87,14 +89,21 @@ function RepositorySections({
 }
 
 export function GroupsTab(props: GroupsTabProps) {
-  const [filter, setFilter] = useState("");
-  const [editingList, setEditingList] = useState(false);
   const scrollArea = useRef<HTMLDivElement>(null);
   useAutoScroll(scrollArea);
-  const { groups, repository } = props;
+  const { groups, repository, view } = props;
+  const { filter, setFilter, editingList, setEditingList } = view;
+  const { scroll } = view;
+  useLayoutEffect(() => {
+    if (scrollArea.current !== null) scrollArea.current.scrollTop = scroll.recall();
+  }, [scroll]);
 
   return (
-    <div className="scroll" ref={scrollArea}>
+    <div
+      className="scroll"
+      ref={scrollArea}
+      onScroll={(event) => scroll.remember(event.currentTarget.scrollTop)}
+    >
       <GroupFilter filter={filter} onFilter={setFilter} />
       {repository !== null && editingList ? (
         <RepositoryListEditor

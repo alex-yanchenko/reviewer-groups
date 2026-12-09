@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { Group } from "../groups/group";
-import { countLabel, hintFor, reviewsFrom, standingOf, type PullRequestReviews } from "./groupHints";
+import {
+  countLabel,
+  describeHint,
+  hintFor,
+  reviewsFrom,
+  standingOf,
+  type PullRequestReviews,
+} from "./groupHints";
 
 const onThePullRequest: PullRequestReviews = {
   requested: ["leo-martins"],
@@ -121,9 +128,27 @@ describe("countLabel", () => {
       countLabel(group("Payments", ["priya-nair", "sam-okafor"])),
       countLabel(group("Docs", ["sam-okafor", "maya-kowalski"], 2)),
     ]).toEqual([
-      { text: "3/7", title: "Asks 3 of 7" },
-      { text: "2", title: "2 members" },
-      { text: "2", title: "2 members" },
+      { text: "3/7", title: "Asks 3 of 7", name: "3 of 7 asked" },
+      { text: "2", title: "2 members", name: "2 people" },
+      { text: "2", title: "2 members", name: "2 people" },
     ]);
+  });
+
+  it("names a single member as one person", () => {
+    expect(countLabel(group("Solo", ["sam-okafor"]))).toEqual({
+      text: "1",
+      title: "1 member",
+      name: "1 person",
+    });
+  });
+});
+
+describe("describeHint", () => {
+  it("says how many reviewed or were requested, and nothing when there is no hint", () => {
+    expect([
+      describeHint({ kind: "reviewed", count: 2, reviewState: "commented" }),
+      describeHint({ kind: "requested", count: 1 }),
+      describeHint({ kind: "none" }),
+    ]).toEqual(["2 reviewed", "1 requested", ""]);
   });
 });

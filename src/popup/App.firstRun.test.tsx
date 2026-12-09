@@ -33,6 +33,45 @@ describe("App the first time it is used", () => {
     expect(within(await footer()).getByText("3 already requested here")).toBeTruthy();
   });
 
+  it("offers only Save as group, as the primary button, when every ticked person is already requested", async () => {
+    renderApp({ candidates: onThisPullRequest });
+    await vi.waitFor(() => expect(isTicked("leo-martins")).toBe(true));
+
+    const selection = within(await footer());
+    const buttons = selection.getAllByRole("button").map((button) => [button.textContent, button.className]);
+
+    expect(buttons).toEqual([
+      ["Clear", "link-button"],
+      ["Save as group", "btn btn-primary"],
+    ]);
+  });
+
+  it("points to ticking people and saving them as a group while nobody is ticked", async () => {
+    renderApp({
+      candidates: { ok: true, candidates: [candidate("river-chen"), candidate("ada-park")], reviewed: [] },
+    });
+
+    expect((await within(await footer()).findByText(/save them as a group/)).textContent).toBe(
+      "Tick the people you ask often, then save them as a group",
+    );
+  });
+
+  it("keeps Request primary on a first run once someone new is ticked", async () => {
+    renderApp({
+      candidates: { ok: true, candidates: [candidate("river-chen"), candidate("ada-park")], reviewed: [] },
+    });
+    fireEvent.click(await screen.findByRole("checkbox", { name: "ada-park" }));
+
+    const selection = within(await footer());
+    const buttons = selection.getAllByRole("button").map((button) => [button.textContent, button.className]);
+
+    expect(buttons).toEqual([
+      ["Clear", "link-button"],
+      ["Save as group", "btn"],
+      ["Request 1", "btn btn-primary"],
+    ]);
+  });
+
   it("saves the ticked people as the first group", async () => {
     const { save } = renderApp({ candidates: onThisPullRequest });
     await vi.waitFor(() => expect(isTicked("leo-martins")).toBe(true));

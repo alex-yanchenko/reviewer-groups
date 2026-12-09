@@ -82,6 +82,19 @@ describe("App This repository section", () => {
     expect(screen.getByRole("menuitem", { name: "Move up" }).hasAttribute("disabled")).toBe(true);
   });
 
+  it("unticking an exact pattern that a wildcard also covers removes the exact one and shows the wildcard's note", async () => {
+    const both: Group = { ...docs, repos: ["northwind/storefront", "northwind/*"] };
+    const { save } = renderApp({ groups: [both] });
+    fireEvent.click(await screen.findByRole("button", { name: "Edit list" }));
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Show Docs on northwind/storefront" }));
+
+    await vi.waitFor(() => expect(save).toHaveBeenCalledWith([{ ...docs, repos: ["northwind/*"] }], []));
+    const box = screen.getByRole<HTMLInputElement>("checkbox", { name: "Show Docs on northwind/storefront" });
+    expect([box.checked, box.disabled]).toEqual([true, true]);
+    expect(screen.getByText("linked by northwind/*, change it in Edit")).toBeTruthy();
+  });
+
   it("toggles a group's exact owner/repo pattern from Edit list, and leaves a wildcard link to the edit view", async () => {
     const linkedByWildcard: Group = { ...frontend, repos: ["northwind/*"] };
     const linkedExactly: Group = { ...docs, repos: ["Northwind/Storefront", "northwind/docs"] };

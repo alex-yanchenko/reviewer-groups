@@ -149,7 +149,7 @@ export interface RenderOptions {
   removeReviewers?: AppProps["removeReviewers"];
   session?: StorageArea;
   repoOrders?: Record<string, string[]>;
-  lastTab?: PopupTab;
+  lastTab?: PopupTab | Promise<PopupTab>;
 }
 
 const removingEveryone = (members: string[]): Promise<RemoveReviewersReply> =>
@@ -235,7 +235,7 @@ export const renderApp = ({
     watch: () => () => undefined,
   } satisfies RepoOrderStore;
   const tabStore = {
-    load: vi.fn<TabStore["load"]>().mockResolvedValue(lastTab),
+    load: vi.fn<TabStore["load"]>().mockReturnValue(Promise.resolve(lastTab)),
     save: vi.fn<TabStore["save"]>().mockResolvedValue(undefined),
   } satisfies TabStore;
   let requestsSent = 0;
@@ -299,8 +299,10 @@ export const namesIn = async (sectionName: string) =>
     .queryAllByRole("listitem")
     .map((row) => row.getAttribute("aria-label"));
 
+export const groupBox = (name: string) => new RegExp(`^${name}(, [^,]+)?$`);
+
 export const tickGroup = async (name: string) =>
-  fireEvent.click(await screen.findByRole("checkbox", { name: `Select ${name}` }));
+  fireEvent.click(await screen.findByRole("checkbox", { name: groupBox(name) }));
 
 export const openMenu = async (name: string) =>
   fireEvent.click(await screen.findByRole("button", { name: `More actions for ${name}` }));

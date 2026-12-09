@@ -2,10 +2,12 @@ import { act, cleanup, fireEvent, screen, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AppProps } from "./App";
 import {
+  chooseFromMenu,
   dataPlatform,
   frontend,
   groupRow,
   memoryArea,
+  openMenu,
   outcome,
   payments,
   platform,
@@ -65,6 +67,63 @@ describe("App group rows on a pull request", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove" }));
     await vi.waitFor(async () => expect((await strip()).textContent).toContain("Removed maya-kowalski."));
     expect(removeReviewers).toHaveBeenCalledWith(["maya-kowalski"]);
+  });
+
+  it("says what happened on one headline line, with the details behind a closed disclosure", async () => {
+    const requestReview = vi.fn<AppProps["requestReview"]>().mockResolvedValue(paymentsOutcome);
+    renderApp({ groups: [payments], requestReview });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Request Payments" }));
+
+    const message = await strip();
+    const disclosure = message.querySelector("details");
+    expect({
+      headline: message.querySelector(".strip-headline")?.textContent,
+      open: disclosure?.open,
+      summary: disclosure?.querySelector("summary")?.textContent,
+      details: disclosure?.querySelector(".strip-details")?.textContent,
+      buttons: within(message)
+        .getAllByRole("button")
+        .map((button) => button.textContent || button.getAttribute("aria-label")),
+    }).toEqual({
+      headline: "Requested maya-kowalski from Payments · skipped 2 who reviewed",
+      open: false,
+      summary: "Details",
+      details: "Skipped who already reviewed: priya-nair (commented), sam-okafor (approved).",
+      buttons: ["Remove", "Dismiss"],
+    });
+  });
+
+  it("shows a message with no details without a disclosure", async () => {
+    const requestReview = vi
+      .fn<AppProps["requestReview"]>()
+      .mockResolvedValue({ ok: false, error: "Could not tell who already reviewed; nothing was sent." });
+    renderApp({ groups: [payments], requestReview });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Request Payments" }));
+
+    expect((await strip()).querySelector("details")).toBeNull();
+  });
+
+  it("shows a request's outcome and its Remove over a save notice, and the notice once the outcome is dismissed", async () => {
+    const requestReview = vi.fn<AppProps["requestReview"]>().mockResolvedValue(paymentsOutcome);
+    renderApp({ groups: [payments, frontend], requestReview, saveFailure: new Error("quota exceeded") });
+    await openMenu("Payments");
+    chooseFromMenu("Move down");
+    await vi.waitFor(async () =>
+      expect((await strip()).textContent).toContain("Groups could not be saved: quota exceeded"),
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Request Payments" }));
+
+    await screen.findByRole("button", { name: "Remove" });
+    expect((await strip()).querySelector(".strip-headline")?.textContent).toBe(
+      "Requested maya-kowalski from Payments · skipped 2 who reviewed",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect((await strip()).querySelector(".strip-headline")?.textContent).toBe(
+      "Groups could not be saved: quota exceeded",
+    );
   });
 
   it("picks an ask group's members by review load first, then sends them in one write", async () => {

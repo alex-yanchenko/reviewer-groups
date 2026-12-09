@@ -7,11 +7,13 @@
   --accent: #1f883d;
   --accent-hover: #1a7f37;
   --accent-text: #ffffff;
+  --accent-ink: #1a7f37;
   --danger: #d1242f;
+  --problem-bg: #d1242f;
   --focus: #0969da;
   --hover: #eff2f5;
   --ticked: #dafbe1;
-  --faint: #818b98;
+  --faint: #646e79;
   --attention: #9a6700;
   --tab-underline: #fd8c73;
   color-scheme: light dark;
@@ -25,12 +27,14 @@
     --text: #f0f6fc;
     --muted: #9198a1;
     --accent: #238636;
-    --accent-hover: #29903b;
+    --accent-hover: #1f7a31;
+    --accent-ink: #3fb950;
     --danger: #f85149;
+    --problem-bg: #c93c37;
     --focus: #4493f8;
     --hover: #1c232c;
     --ticked: #11271a;
-    --faint: #6e7681;
+    --faint: #8b949e;
     --attention: #d29922;
   }
 }
@@ -70,9 +74,24 @@ body {
 
 .scroll {
   flex: 1 1 auto;
-  min-height: 0;
+  min-height: 220px;
   overflow-y: auto;
   padding-bottom: 6px;
+}
+
+.editor-view {
+  display: contents;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .header {
@@ -247,7 +266,8 @@ summary:focus-visible {
 }
 
 .row-ticked,
-.row-ticked:hover {
+.row-ticked:hover,
+.row-ticked:focus-within {
   background: var(--ticked);
 }
 
@@ -381,7 +401,9 @@ summary:focus-visible {
   border-color: var(--hover);
 }
 
-.row-ticked .stack .face {
+.row-ticked .stack .face,
+.row-ticked:hover .stack .face,
+.row-ticked:focus-within .stack .face {
   border-color: var(--ticked);
 }
 
@@ -437,7 +459,7 @@ summary:focus-visible {
   border-radius: 999px;
   font-size: 11px;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-ink);
   white-space: nowrap;
 }
 
@@ -457,10 +479,8 @@ summary:focus-visible {
 }
 
 .menu {
-  position: absolute;
-  right: 0;
-  top: 28px;
-  z-index: 3;
+  position: fixed;
+  z-index: 10;
   width: 180px;
   padding: 4px;
   background: var(--bg);
@@ -533,6 +553,14 @@ summary:focus-visible {
   min-height: 32px;
   margin: 0 4px;
   padding: 0 8px;
+}
+
+.link-row-covered .link-label {
+  cursor: default;
+}
+
+.link-row-covered .name {
+  color: var(--muted);
 }
 
 .link-label {
@@ -659,7 +687,7 @@ summary:focus-visible {
 }
 
 .strip-problem {
-  background: var(--danger);
+  background: var(--problem-bg);
   color: #ffffff;
 }
 
@@ -671,9 +699,27 @@ summary:focus-visible {
   gap: 2px;
 }
 
-.strip-details {
+.strip-headline {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.strip-more summary {
+  display: inline-block;
   font-size: 12px;
-  opacity: 0.85;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.strip-details {
+  display: block;
+  max-height: 80px;
+  overflow-y: auto;
+  margin-top: 2px;
+  font-size: 12px;
 }
 
 .strip-action {
@@ -692,11 +738,12 @@ summary:focus-visible {
 .strip-dismiss:hover {
   color: inherit;
   background: transparent;
-  opacity: 0.8;
 }
 
 .footer {
-  flex: none;
+  flex: 0 1 auto;
+  max-height: 168px;
+  overflow-y: auto;
   padding: 8px 10px;
   border-top: 1px solid var(--border);
   background: var(--bg);
@@ -712,9 +759,7 @@ summary:focus-visible {
   flex: 1;
   min-width: 0;
   font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .footer-idle {

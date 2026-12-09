@@ -79,6 +79,7 @@ export function SelectionFooter({
   selection,
   plan,
   idleText,
+  firstRun,
   busy,
   locked,
   actions,
@@ -86,6 +87,7 @@ export function SelectionFooter({
   selection: Selection;
   plan: SelectionPlan;
   idleText: string;
+  firstRun: boolean;
   busy: boolean;
   locked: boolean;
   actions: FooterActions;
@@ -102,6 +104,8 @@ export function SelectionFooter({
     ...(reRequestApprovers ? loginsOf(approvers) : []),
   ];
   const count = requestCount(plan, reRequest);
+  const nothingToRequest = requestCount(plan, [...loginsOf(others), ...loginsOf(approvers)]) === 0;
+  const savingIsTheOnlyAction = firstRun && actions.onSaveAsGroup !== null && nothingToRequest;
 
   return (
     <footer className="footer" role="region" aria-label="Selection">
@@ -115,18 +119,25 @@ export function SelectionFooter({
               Clear
             </button>
             {actions.onSaveAsGroup !== null && (
-              <button type="button" className="btn" onClick={actions.onSaveAsGroup}>
+              <button
+                type="button"
+                className={savingIsTheOnlyAction ? "btn btn-primary" : "btn"}
+                onClick={actions.onSaveAsGroup}
+              >
                 Save as group
               </button>
             )}
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={locked || count === 0}
-              onClick={() => actions.onRequest(reRequest)}
-            >
-              {busy ? "Requesting…" : `Request ${count}`}
-            </button>
+            {!savingIsTheOnlyAction && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                aria-busy={busy}
+                disabled={locked || count === 0}
+                onClick={() => actions.onRequest(reRequest)}
+              >
+                {busy ? "Requesting…" : `Request ${count}`}
+              </button>
+            )}
           </div>
           <WhoIsAsked plan={plan} />
           <ReRequestBox

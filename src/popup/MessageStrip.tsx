@@ -28,7 +28,12 @@ export function MessageStrip({
     <div className={`strip strip-${message.tone}`} role="status">
       <span className="strip-text">
         <span className="strip-headline">{message.headline}</span>
-        {message.details && <small className="strip-details">{message.details}</small>}
+        {message.details && (
+          <details className="strip-more">
+            <summary>Details</summary>
+            <small className="strip-details">{message.details}</small>
+          </details>
+        )}
       </span>
       {message.removable.length > 0 && (
         <button type="button" className="strip-action" disabled={locked} onClick={onRemove}>

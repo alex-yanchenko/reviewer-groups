@@ -33,7 +33,7 @@ function RepositoryLink({
   const wildcard = wildcardLinking(group, repository);
   const linked = wildcard !== undefined || linkedExactly(group, repository);
   return (
-    <li className="link-row">
+    <li className={wildcard === undefined ? "link-row" : "link-row link-row-covered"}>
       <label className="link-label">
         <input
           type="checkbox"

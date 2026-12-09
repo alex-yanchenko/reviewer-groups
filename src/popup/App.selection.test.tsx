@@ -5,6 +5,7 @@ import {
   docs,
   footer,
   frontend,
+  groupBox,
   memoryArea,
   outcome,
   payments,
@@ -59,7 +60,7 @@ describe("App requesting several groups at once", () => {
         ["river-chen", "priya-nair"],
       ],
     ]);
-    expect(screen.queryByRole("checkbox", { name: "Select Payments", checked: true })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: groupBox("Payments"), checked: true })).toBeNull();
   });
 
   it("unticks the re-request boxes whenever the ticked groups change", async () => {
@@ -121,14 +122,44 @@ describe("App requesting several groups at once", () => {
 
     const reopened = renderApp({ groups: [payments, docs], session });
     expect(
-      await screen.findByRole<HTMLInputElement>("checkbox", { name: "Select Docs", checked: true }),
+      await screen.findByRole<HTMLInputElement>("checkbox", { name: groupBox("Docs"), checked: true }),
     ).toBeTruthy();
     reopened.unmount();
     renderApp({ groups: [payments, docs], session, pullRequest: "northwind/storefront#483" });
 
-    expect((await screen.findByRole<HTMLInputElement>("checkbox", { name: "Select Docs" })).checked).toBe(
+    expect((await screen.findByRole<HTMLInputElement>("checkbox", { name: groupBox("Docs") })).checked).toBe(
       false,
     );
+  });
+
+  it("unticks only the groups and people that were sent, keeping ticks made while the request was in flight", async () => {
+    let answer: (reply: Awaited<ReturnType<AppProps["requestReview"]>>) => void = () => undefined;
+    const reply = new Promise<Awaited<ReturnType<AppProps["requestReview"]>>>((done) => {
+      answer = done;
+    });
+    renderApp({ groups: [payments, docs], requestReview: () => reply });
+    await tickGroup("Docs");
+    fireEvent.click(screen.getByRole("tab", { name: "People" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "tomas-marin" }));
+    fireEvent.click(within(await footer()).getByRole("button", { name: "Request 3" }));
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "ada-park" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Groups" }));
+    await tickGroup("Payments");
+    answer({ ok: true, outcome: outcome({ added: ["maya-kowalski", "noor-haddad", "tomas-marin"] }) });
+    await strip();
+
+    const groupBoxes = ["Docs", "Payments"].map(
+      (name) => screen.getByRole<HTMLInputElement>("checkbox", { name: groupBox(name) }).checked,
+    );
+    fireEvent.click(screen.getByRole("tab", { name: "People" }));
+    const personBoxes = ["tomas-marin", "ada-park"].map(
+      (login) => screen.getByRole<HTMLInputElement>("checkbox", { name: login }).checked,
+    );
+    expect([groupBoxes, personBoxes]).toEqual([
+      [false, true],
+      [false, true],
+    ]);
   });
 
   it("clears every tick with Clear", async () => {
@@ -137,7 +168,7 @@ describe("App requesting several groups at once", () => {
 
     fireEvent.click(await within(await footer()).findByRole("button", { name: "Clear" }));
 
-    expect(screen.getByRole<HTMLInputElement>("checkbox", { name: "Select Docs" }).checked).toBe(false);
+    expect(screen.getByRole<HTMLInputElement>("checkbox", { name: groupBox("Docs") }).checked).toBe(false);
     expect(within(await footer()).getByText("Tick groups to request several at once")).toBeTruthy();
   });
 });

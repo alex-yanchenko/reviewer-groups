@@ -63,10 +63,20 @@ export const hintFor = ({ requested, reviewed, onIt }: GroupStanding): GroupHint
   return requested.length > 0 ? { kind: "requested", count: requested.length } : { kind: "none" };
 };
 
-export const countLabel = (group: Group): { text: string; title: string } =>
+export const describeHint = (hint: GroupHint): string => {
+  if (hint.kind === "none") return "";
+  return `${hint.count} ${hint.kind === "reviewed" ? "reviewed" : "requested"}`;
+};
+
+export const countLabel = (group: Group): { text: string; title: string; name: string } =>
   asksSome(group)
-    ? { text: `${group.ask}/${group.members.length}`, title: `Asks ${group.ask} of ${group.members.length}` }
+    ? {
+        text: `${group.ask}/${group.members.length}`,
+        title: `Asks ${group.ask} of ${group.members.length}`,
+        name: `${group.ask} of ${group.members.length} asked`,
+      }
     : {
         text: String(group.members.length),
         title: group.members.length === 1 ? "1 member" : `${group.members.length} members`,
+        name: group.members.length === 1 ? "1 person" : `${group.members.length} people`,
       };

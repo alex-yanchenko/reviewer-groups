@@ -1,22 +1,20 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { PopupTab, TabStore } from "./lastTab";
 
-export const useRememberedTab = (store: TabStore): [PopupTab, (tab: PopupTab) => void] => {
-  const [tab, setTab] = useState<PopupTab>("groups");
-  const chosen = useRef(false);
+const FALLBACK_TAB: PopupTab = "groups";
+
+export const useRememberedTab = (store: TabStore): [PopupTab | null, (tab: PopupTab) => void] => {
+  const [tab, setTab] = useState<PopupTab | null>(null);
 
   useEffect(() => {
     store.load().then(
-      (saved) => {
-        if (!chosen.current) setTab(saved);
-      },
-      () => undefined,
+      (saved) => setTab((current) => current ?? saved),
+      () => setTab((current) => current ?? FALLBACK_TAB),
     );
   }, [store]);
 
   const choose = useCallback(
     (next: PopupTab) => {
-      chosen.current = true;
       setTab(next);
       void store.save(next).catch(() => undefined);
     },

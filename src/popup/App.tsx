@@ -25,10 +25,11 @@ import { withRepositoryLink } from "./RepositoryListEditor";
 import { describeSelection, planSelection, type Selection } from "./requestPlan";
 import type { RotationStore } from "./rotation";
 import { rankSearchResults } from "./searchResults";
-import { toggleLogin } from "./selection";
+import { isTicked, toggleLogin } from "./selection";
 import { SelectionFooter } from "./SelectionFooter";
 import { tabPanelProps, Tabs } from "./Tabs";
 import { useGroupEditing } from "./useGroupEditing";
+import { useGroupsView } from "./useGroupsView";
 import { useOpenRequestCounts } from "./useOpenRequestCounts";
 import { usePullRequestTicks } from "./usePullRequestTicks";
 import { useRememberedTab } from "./useRememberedTab";
@@ -99,6 +100,11 @@ const editorSuggestions = (
     ? []
     : found;
 
+const idleText = (firstRun: boolean, showingGroups: boolean) => {
+  if (firstRun) return "Tick the people you ask often, then save them as a group";
+  return showingGroups ? "Tick groups to request several at once" : "Tick people to request them";
+};
+
 const toggleId = (ids: string[], id: string) =>
   ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id];
 
@@ -140,7 +146,8 @@ export function App(props: AppProps) {
   const { pullRequest, openRequests } = props;
   const saved = useSavedState({ store: props.store, drafts: props.drafts, directoryStore: props.directory });
   const [search, setSearch] = useState("");
-  const [tab, chooseTab] = useRememberedTab(props.lastTab);
+  const [rememberedTab, chooseTab] = useRememberedTab(props.lastTab);
+  const groupsView = useGroupsView();
   const repository = repositoryOf(pullRequest);
   const repoOrder = useRepoOrder(props.repoOrders, repository);
   const { updateDirectory } = saved;
@@ -174,7 +181,8 @@ export function App(props: AppProps) {
   });
   const firstRun = saved.groups !== null && groups.length === 0 && saved.unreadable === 0;
   useFirstRunTicks({ active: firstRun && pullRequest !== null, reviews, ticksReady, ticks, changeTicks });
-  const peopleShown = pullRequest !== null && (tab === "people" || firstRun) && editor.editing === null;
+  const peopleShown =
+    pullRequest !== null && (rememberedTab === "people" || firstRun) && editor.editing === null;
   const counts = useOpenRequestCounts(openRequests, reviewers, peopleShown);
 
   if (saved.loadProblem) {
@@ -189,9 +197,12 @@ export function App(props: AppProps) {
   if (saved.groups === null) return <main className="popup" aria-busy="true" />;
 
   const notice = saved.notice || repoOrder.problem;
+  const showingNotice = notice !== "" && requests.message === null;
   const strip = (
     <MessageStrip
-      message={notice ? { headline: notice, details: "", tone: "problem", removable: [] } : requests.message}
+      message={
+        showingNotice ? { headline: notice, details: "", tone: "problem", removable: [] } : requests.message
+      }
       working={
         requests.busy !== null && requests.busy.key !== REMOVE_BUSY
           ? `Requesting from ${requests.busy.label}…`
@@ -201,7 +212,7 @@ export function App(props: AppProps) {
       locked={requests.busy !== null}
       onRemove={() => void requests.remove()}
       onDismiss={
-        notice
+        showingNotice
           ? () => {
               saved.clearNotice();
               repoOrder.clearProblem();
@@ -259,6 +270,7 @@ export function App(props: AppProps) {
       onReorderGroups={(ids) => saved.changeGroups(inOrderOf(ids))}
       onReorderRepository={repoOrder.saveOrder}
       onNewGroup={() => editor.startNew()}
+      view={groupsView}
       onLinkRepository={(linking, linked) => {
         if (repository === null) return;
         saved.changeGroups((current) =>
@@ -295,12 +307,27 @@ export function App(props: AppProps) {
     );
   }
 
+  if (rememberedTab === null && !firstRun) {
+    return (
+      <main className="popup" aria-busy="true">
+        {header}
+      </main>
+    );
+  }
+  const tab = rememberedTab ?? "groups";
+
   const selection: Selection = {
     groups: groups.filter((group) => ticks.groups.includes(group.id)),
     people: ticks.people,
   };
   const plan = planSelection(selection, reviews ?? NO_REVIEWS);
   const clearTicks = () => changeTicks((current) => ({ ...current, ...NO_TICKED }));
+  const untickSent = (sent: Selection) =>
+    changeTicks((current) => ({
+      ...current,
+      groups: current.groups.filter((id) => !sent.groups.some((group) => group.id === id)),
+      people: current.people.filter((login) => !isTicked(sent.people, login)),
+    }));
   const readProblem = reviewers.state === "failed" && (
     <p className="problem" role="alert">
       {reviewers.error}
@@ -343,7 +370,8 @@ export function App(props: AppProps) {
       <SelectionFooter
         selection={selection}
         plan={plan}
-        idleText={showingGroups ? "Tick groups to request several at once" : "Tick people to request them"}
+        idleText={idleText(firstRun, showingGroups)}
+        firstRun={firstRun}
         busy={requests.busy?.key === SELECTION_BUSY}
         locked={requests.busy !== null}
         actions={{
@@ -351,7 +379,7 @@ export function App(props: AppProps) {
           onRequest: (reRequest) =>
             void requests
               .send(SELECTION_BUSY, selection, reRequest, describeSelection(selection))
-              .then((sent) => sent && clearTicks()),
+              .then((sent) => sent && untickSent(selection)),
           onSaveAsGroup:
             selection.groups.length === 0 && selection.people.length > 0
               ? () => editor.startNew(selection.people, true)

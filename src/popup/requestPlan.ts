@@ -122,6 +122,14 @@ export interface SendDescription {
   details: string;
 }
 
+const withoutSkippedReviewers = (picks: AskPick[], skipped: readonly ReviewLeft[]): AskPick[] => {
+  const skippedLogins = skipped.map((review) => review.login);
+  return picks.map((pick) => ({
+    ...pick,
+    picked: pick.picked.filter(({ login }) => !isTicked(skippedLogins, login)),
+  }));
+};
+
 export const describeSend = (
   outcome: ReviewRequestOutcome,
   label: string,
@@ -133,7 +141,7 @@ export const describeSend = (
   return {
     headline: `${requested}${label ? ` from ${label}` : ""}${skipped > 0 ? ` · skipped ${skipped} who reviewed` : ""}`,
     details: joinSentences([
-      ...picks.flatMap(describePick),
+      ...withoutSkippedReviewers(picks, outcome.skippedReviewed).flatMap(describePick),
       listSentence("Already requested: ", outcome.alreadyRequested),
       listSentence("Skipped who already reviewed: ", outcome.skippedReviewed.map(describeReviewLeft)),
       describeOutcomeProblems(outcome),

@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { nobodyRequested } from "../messages";
 import type { GitHubPage } from "./githubPage";
 import { pageHandlers } from "./requestHandler";
 import { createFakeGitHub, mountPullRequestPage } from "./testing/fakeGitHub";
@@ -238,6 +239,96 @@ describe("handleExtensionMessage", () => {
     expect(await handleExtensionMessage(github.page, { type: "list-reviewers", session: "popup-1" })).toEqual(
       { ok: false, error: "The request did not carry a valid search." },
     );
+  });
+});
+
+describe("handleExtensionMessage reading the last request", () => {
+  const requestFrom = (page: GitHubPage, members: string[], pullRequest = "acme/widgets#7") =>
+    handleExtensionMessage(page, {
+      type: "request-review",
+      session: "popup-1",
+      pullRequest,
+      members,
+      reRequest: [],
+    });
+
+  const readLastRequest = (page: GitHubPage, pullRequest: string) =>
+    handleExtensionMessage(page, { type: "read-last-request", session: "popup-2", pullRequest });
+
+  const NOW = 1_700_000_000_000;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("answers a later popup with the last request sent on a pull request, when it arrived, and its reply", async () => {
+    mountPullRequestPage(document);
+    const github = createFakeGitHub([
+      { id: 301, login: "river-chen" },
+      { id: 302, login: "priya-nair" },
+    ]);
+    await requestFrom(github.page, ["river-chen"]);
+    vi.setSystemTime(NOW + 5_000);
+    await requestFrom(github.page, ["priya-nair"]);
+
+    expect(await readLastRequest(github.page, "Acme/Widgets#7")).toEqual({
+      ok: true,
+      lastRequest: {
+        members: ["priya-nair"],
+        receivedAt: NOW + 5_000,
+        reply: { ok: true, outcome: { ...nobodyRequested(), added: ["priya-nair"] } },
+      },
+    });
+  });
+
+  it("keeps a refused request's reason as its reply", async () => {
+    mountPullRequestPage(document);
+    const github = createFakeGitHub([{ id: 301, login: "river-chen" }], { postStatus: 422 });
+    await requestFrom(github.page, ["river-chen"]);
+
+    expect(await readLastRequest(github.page, "acme/widgets#7")).toEqual({
+      ok: true,
+      lastRequest: {
+        members: ["river-chen"],
+        receivedAt: NOW,
+        reply: { ok: false, error: "GitHub answered 422." },
+      },
+    });
+  });
+
+  it("answers that no request was sent on a pull request this page has not written to", async () => {
+    mountPullRequestPage(document);
+    const github = createFakeGitHub([{ id: 301, login: "river-chen" }]);
+    await requestFrom(github.page, ["river-chen"]);
+
+    expect(await readLastRequest(github.page, "acme/widgets#8")).toEqual({ ok: true, lastRequest: null });
+  });
+
+  it("answers that a request still running has no reply yet", async () => {
+    mountPullRequestPage(document);
+    const github = createFakeGitHub([{ id: 301, login: "river-chen" }]);
+    const running = requestFrom(github.page, ["river-chen"]);
+
+    const answer = await readLastRequest(github.page, "acme/widgets#7");
+    await running;
+
+    expect(answer).toEqual({
+      ok: true,
+      lastRequest: { members: ["river-chen"], receivedAt: NOW, reply: null },
+    });
+  });
+
+  it("refuses a read that names no pull request", async () => {
+    const github = createFakeGitHub([]);
+
+    expect(
+      await handleExtensionMessage(github.page, { type: "read-last-request", session: "popup-2" }),
+    ).toEqual({ ok: false, error: "The request did not name a pull request." });
   });
 });
 

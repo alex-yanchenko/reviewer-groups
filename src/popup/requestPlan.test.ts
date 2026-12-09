@@ -271,4 +271,30 @@ describe("describeSend", () => {
         "Picked from Platform by review load: noor-haddad (0 open), maya-kowalski (count unknown). Only 2 of 3 could be picked from Platform. Not a reviewer option on this PR: maya-kowalski.",
     });
   });
+
+  it("leaves out of an ask group's picks anyone the write skipped for having reviewed, and counts the shortfall", () => {
+    expect(
+      describeSend(
+        outcome({
+          added: ["noor-haddad"],
+          skippedReviewed: [{ login: "Maya-Kowalski", reviewState: "commented" }],
+        }),
+        "Platform",
+        [
+          {
+            groupName: "Platform",
+            wanted: 2,
+            picked: [
+              { login: "noor-haddad", openRequests: 0 },
+              { login: "maya-kowalski", openRequests: 1 },
+            ],
+          },
+        ],
+      ),
+    ).toEqual({
+      headline: "Requested noor-haddad from Platform · skipped 1 who reviewed",
+      details:
+        "Picked from Platform by review load: noor-haddad (0 open). Only 1 of 2 could be picked from Platform. Skipped who already reviewed: Maya-Kowalski (commented).",
+    });
+  });
 });

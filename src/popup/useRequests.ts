@@ -1,15 +1,18 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   describeRemoval,
+  nobodyRequested,
+  type LastRequest,
   type LookUpGroupReply,
   type RemoveReviewersReply,
   type RequestReviewReply,
 } from "../messages";
 import type { OpenRequestCounter } from "./openRequestCounter";
-import type { PullRequestMemory, StripMessage } from "./pullRequestMemory";
+import type { KeptOutcome, PullRequestMemory, Sending, StripMessage } from "./pullRequestMemory";
 import { describeSend, resolveRequest, type Selection } from "./requestPlan";
 import type { AskedBefore, RotationStore } from "./rotation";
+import { isTicked } from "./selection";
 
 export const REMOVE_BUSY = "remove";
 
@@ -46,6 +49,26 @@ const closedWhileSending = (label: string): StripMessage => ({
   removable: [],
 });
 
+const showing = (message: StripMessage, askedBefore: AskedBefore = {}): KeptOutcome => ({
+  message,
+  askedBefore,
+  sending: null,
+});
+
+const sameMembers = (a: readonly string[], b: readonly string[]): boolean =>
+  a.length === b.length && a.every((login) => isTicked(b, login));
+
+type AnsweredRequest = LastRequest & { reply: RequestReviewReply };
+
+const answersTheSend = (last: LastRequest | null, sending: Sending): last is AnsweredRequest =>
+  last !== null &&
+  last.reply !== null &&
+  last.receivedAt >= sending.sentAt &&
+  sameMembers(last.members, sending.members);
+
+const askedBeforeOf = (askedBefore: AskedBefore, logins: readonly string[]): AskedBefore =>
+  Object.fromEntries(Object.entries(askedBefore).filter(([login]) => isTicked(logins, login)));
+
 export const useRequests = ({
   requestReview,
   lookUpGroup,
@@ -59,10 +82,10 @@ export const useRequests = ({
 }: RequestTools) => {
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState<Busy | null>(null);
-  const [message, setMessage] = useState<StripMessage | null>(null);
+  const [kept, setKept] = useState<KeptOutcome | null>(null);
   const mounted = useRef(true);
   const touched = useRef(false);
-  const askedBefore = useRef<Promise<AskedBefore>>(Promise.resolve({}));
+  const latest = useRef<KeptOutcome | null>(null);
 
   useEffect(() => {
     mounted.current = true;
@@ -71,29 +94,61 @@ export const useRequests = ({
     };
   }, []);
 
-  useEffect(() => {
-    if (pullRequest === null) return;
-    memory.loadOutcome(pullRequest).then(
-      (stored) => {
-        if (!touched.current) setMessage(stored);
-      },
-      () => undefined,
-    );
-  }, [memory, pullRequest]);
-
-  const show = (next: StripMessage | null) => {
+  const display = (next: KeptOutcome | null) => {
     touched.current = true;
-    setMessage(next);
+    latest.current = next;
+    setKept(next);
+  };
+
+  const keep = (next: KeptOutcome | null) => {
+    display(next);
     if (pullRequest !== null) void memory.saveOutcome(pullRequest, next).catch(() => undefined);
   };
 
-  const afterWriting = (added: string[], gone: string[]) => {
+  const afterWriting = async (added: string[], gone: string[]): Promise<AskedBefore> => {
     if (gone.length > 0) onGone(gone);
     openRequests.bump(added);
-    const recorded = rotation.record(added).catch((): AskedBefore => ({}));
-    if (added.length > 0) askedBefore.current = recorded;
+    const askedBefore = await rotation.record(added).catch((): AskedBefore => ({}));
     onWritten();
+    return askedBefore;
   };
+
+  const finishSend = async (reply: RequestReviewReply, sending: Sending): Promise<boolean> => {
+    if (!reply.ok) {
+      keep(showing(problem(reply.error)));
+      return false;
+    }
+    const shown = showing({
+      ...describeSend(reply.outcome, sending.label, sending.picks),
+      tone: "done",
+      removable: reply.outcome.added,
+    });
+    display(shown);
+    const askedBefore = await afterWriting(reply.outcome.added, reply.outcome.gone);
+    if (latest.current === shown) keep({ ...shown, askedBefore });
+    return true;
+  };
+
+  const recoverSend = async (sending: Sending, open: string) => {
+    const last = await memory.readLastRequest(open).catch(() => null);
+    if (touched.current || !mounted.current || !answersTheSend(last, sending)) return;
+    await finishSend(last.reply, sending);
+  };
+
+  const showStored = useEffectEvent((stored: KeptOutcome | null, open: string) => {
+    if (touched.current || stored === null) return;
+    latest.current = stored;
+    setKept(stored);
+    if (stored.sending !== null) void recoverSend(stored.sending, open);
+  });
+
+  useEffect(() => {
+    if (pullRequest === null) return;
+    memory.loadOutcome(pullRequest).then(
+      (stored) => showStored(stored, pullRequest),
+      () => undefined,
+    );
+  }, [memory, pullRequest]);
 
   const resolve = async (selection: Selection, reRequest: string[]) =>
     resolveRequest(selection, reRequest, {
@@ -111,56 +166,46 @@ export const useRequests = ({
   ): Promise<boolean> => {
     if (pullRequest === null) return false;
     setBusy({ key, label });
-    show(null);
+    keep(null);
     const resolved = await resolve(selection, reRequest);
     if (!mounted.current) return false;
-    if (!resolved.ok || resolved.members.length === 0) {
+    if (!resolved.ok) {
       setBusy(null);
-      show(
-        resolved.ok
-          ? { ...problem(`Nobody new to request from ${label}`), tone: "done" }
-          : problem(resolved.error),
+      keep(showing(problem(resolved.error)));
+      return false;
+    }
+    if (resolved.members.length === 0) {
+      setBusy(null);
+      keep(
+        showing({ ...describeSend(nobodyRequested(), label, resolved.picks), tone: "done", removable: [] }),
       );
       return false;
     }
-    await memory.saveOutcome(pullRequest, closedWhileSending(label)).catch(() => undefined);
+    const sending: Sending = { label, members: resolved.members, picks: resolved.picks, sentAt: Date.now() };
+    await memory
+      .saveOutcome(pullRequest, { ...showing(closedWhileSending(label)), sending })
+      .catch(() => undefined);
     const reply = await requestReview(resolved.members, resolved.reRequest);
+    if (!mounted.current) return false;
     setBusy(null);
-    if (!reply.ok) {
-      show(problem(reply.error));
-      return false;
-    }
-    show({
-      ...describeSend(reply.outcome, label, resolved.picks),
-      tone: "done",
-      removable: reply.outcome.added,
-    });
-    afterWriting(reply.outcome.added, reply.outcome.gone);
-    return true;
-  };
-
-  const undoRequestRecords = async (removed: string[]): Promise<void> => {
-    openRequests.unbump(removed);
-    const before = await askedBefore.current;
-    const removedKeys = new Set(removed.map((login) => login.toLowerCase()));
-    const restoring = Object.fromEntries(Object.entries(before).filter(([login]) => removedKeys.has(login)));
-    await rotation.restore(restoring).catch(() => undefined);
+    return finishSend(reply, sending);
   };
 
   const remove = async (): Promise<void> => {
-    if (message === null || message.removable.length === 0) return;
-    const removing = message;
+    const removing = latest.current;
+    if (removing === null || removing.message.removable.length === 0) return;
     setBusy({ key: REMOVE_BUSY, label: "" });
-    const reply = await removeReviewers(removing.removable);
+    const reply = await removeReviewers(removing.message.removable);
     setBusy(null);
     if (!reply.ok) {
-      show({ ...removing, details: reply.error, tone: "problem" });
+      keep({ ...removing, message: { ...removing.message, details: reply.error, tone: "problem" } });
       return;
     }
-    show({ headline: describeRemoval(reply.outcome), details: "", tone: "done", removable: [] });
-    await undoRequestRecords(reply.outcome.removed);
+    keep(showing({ headline: describeRemoval(reply.outcome), details: "", tone: "done", removable: [] }));
+    openRequests.unbump(reply.outcome.removed);
+    await rotation.restore(askedBeforeOf(removing.askedBefore, reply.outcome.removed)).catch(() => undefined);
     onWritten();
   };
 
-  return { busy, message, send, remove, dismiss: () => show(null) };
+  return { busy, message: kept?.message ?? null, send, remove, dismiss: () => keep(null) };
 };

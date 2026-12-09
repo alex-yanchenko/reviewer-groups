@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { nobodyRequested } from "../messages";
 import { pageMessenger } from "../pageMessenger";
-import { listReviewersInTab } from "../popup/activeTab";
+import { listReviewersInTab, requestReviewInTab } from "../popup/activeTab";
+import { readLastRequestInTab } from "../popup/lastRequest";
 import { listenToPopup } from "./requestHandler";
 import { createFakeGitHub, mountPullRequestPage } from "./testing/fakeGitHub";
 
@@ -89,5 +91,31 @@ describe("listenToPopup", () => {
       ),
     ).toEqual([false]);
     expect(sendResponse).not.toHaveBeenCalled();
+  });
+
+  it("tells a reopened popup the last request a closed popup sent on this pull request, and how it went", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(1_700_000_000_000);
+    mountPullRequestPage(document);
+    const github = createFakeGitHub([{ id: 301, login: "river-chen" }]);
+    connectPopupToThisPage();
+    listenToPopup(github.page);
+    await requestReviewInTab({ id: 7, session: "popup-1" }, "acme/widgets#7", ["river-chen"], []);
+
+    const lastRequest = await readLastRequestInTab({ id: 7, session: "popup-2" }, "acme/widgets#7");
+    vi.useRealTimers();
+
+    expect(lastRequest).toEqual({
+      members: ["river-chen"],
+      receivedAt: 1_700_000_000_000,
+      reply: { ok: true, outcome: { ...nobodyRequested(), added: ["river-chen"] } },
+    });
+  });
+
+  it("tells a reopened popup nothing, without loading the page script, when the tab has no page script", async () => {
+    connectPopupToThisPage();
+
+    expect(await readLastRequestInTab({ id: 7, session: "popup-2" }, "acme/widgets#7")).toBeNull();
+    expect(chrome.scripting.executeScript).not.toHaveBeenCalled();
   });
 });

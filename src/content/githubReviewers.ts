@@ -1,12 +1,13 @@
 import * as z from "zod/mini";
-import type {
-  GroupLookup,
-  RemovalOutcome,
-  ReviewerCandidate,
-  ReviewerList,
-  ReviewLeft,
-  ReviewRequestOutcome,
-  ReviewState,
+import {
+  nobodyRequested,
+  type GroupLookup,
+  type RemovalOutcome,
+  type ReviewerCandidate,
+  type ReviewerList,
+  type ReviewLeft,
+  type ReviewRequestOutcome,
+  type ReviewState,
 } from "../messages";
 import {
   findReviewerForm,
@@ -285,16 +286,7 @@ const requestLookedUpMembers = async (
 ) => {
   const path = pullRequestPath(page.doc);
   await readReviewerForm(page, path);
-  const outcome: ReviewRequestOutcome = {
-    added: [],
-    alreadyRequested: [],
-    unavailable: [],
-    notFound: [],
-    unconfirmed: [],
-    dropped: [],
-    gone: [],
-    skippedReviewed: [],
-  };
+  const outcome = nobodyRequested();
   const toAdd: { member: string; entry: ReviewerEntry }[] = [];
   for (const { member, entry } of await Promise.all(
     members.map((member) => lookUpMember(page, member, path)),

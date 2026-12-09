@@ -15,6 +15,7 @@ import {
   requestReviewInTab,
 } from "../../popup/activeTab";
 import { App } from "../../popup/App";
+import { readLastRequestInTab } from "../../popup/lastRequest";
 import { OpenRequestCounter } from "../../popup/openRequestCounter";
 import { pullRequestMemory } from "../../popup/pullRequestMemory";
 import { createPopupQueryClient } from "../../popup/queryClient";
@@ -59,7 +60,9 @@ const mount = async () => {
         drafts={draftStore}
         directory={directoryStore}
         repoOrders={repoOrderStore}
-        memory={pullRequestMemory(sessionArea)}
+        memory={pullRequestMemory(sessionArea, (open) =>
+          popupTab === null ? Promise.resolve(null) : readLastRequestInTab(popupTab, open),
+        )}
         lastTab={tabStore}
         newId={() => crypto.randomUUID()}
         pullRequest={pullRequest}

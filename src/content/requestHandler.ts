@@ -5,13 +5,17 @@ import {
   listReviewersMessageSchema,
   LOOK_UP_GROUP,
   lookUpGroupMessageSchema,
+  READ_LAST_REQUEST,
+  readLastRequestMessageSchema,
   REMOVE_REVIEWERS,
   removeReviewersMessageSchema,
   REQUEST_REVIEW,
   requestReviewMessageSchema,
   type CountOpenRequestsReply,
+  type LastRequest,
   type ListReviewersReply,
   type LookUpGroupReply,
+  type ReadLastRequestReply,
   type RemoveReviewersReply,
   type RequestReviewMessage,
   type RequestReviewReply,
@@ -79,16 +83,49 @@ const requestFromThisPullRequest = async (
   return requestReviewFrom(page, members, reRequest);
 };
 
+const lastRequestsByPage = new WeakMap<GitHubPage, Map<string, LastRequest>>();
+
+const lastRequestsOn = (page: GitHubPage): Map<string, LastRequest> => {
+  const kept = lastRequestsByPage.get(page) ?? new Map<string, LastRequest>();
+  lastRequestsByPage.set(page, kept);
+  return kept;
+};
+
+const keepLastRequest = (page: GitHubPage, pullRequest: string, request: LastRequest): void => {
+  lastRequestsOn(page).set(pullRequest.toLowerCase(), request);
+};
+
 const handleRequestReview = (page: GitHubPage, message: unknown): Promise<RequestReviewReply> => {
   const parsed = requestReviewMessageSchema.safeParse(message);
   if (!parsed.success) {
     return Promise.resolve({ ok: false, error: "The request did not carry a valid member list." });
   }
   page.conversation.enterSession(parsed.data.session);
-  return requestFromThisPullRequest(page, parsed.data).then(
-    (outcome) => ({ ok: true, outcome }),
-    replyWithExpectedFailure,
-  );
+  const started: LastRequest = { members: parsed.data.members, receivedAt: Date.now(), reply: null };
+  const keepReply = (reply: RequestReviewReply | null) =>
+    keepLastRequest(page, parsed.data.pullRequest, { ...started, reply });
+  keepReply(null);
+  return requestFromThisPullRequest(page, parsed.data)
+    .then((outcome): RequestReviewReply => ({ ok: true, outcome }), replyWithExpectedFailure)
+    .then(
+      (reply) => {
+        keepReply(reply);
+        return reply;
+      },
+      (error: unknown) => {
+        keepReply({ ok: false, error: new PageCouldNotFinishError(error).message });
+        throw error;
+      },
+    );
+};
+
+const handleReadLastRequest = (page: GitHubPage, message: unknown): Promise<ReadLastRequestReply> => {
+  const parsed = readLastRequestMessageSchema.safeParse(message);
+  if (!parsed.success) {
+    return Promise.resolve({ ok: false, error: "The request did not name a pull request." });
+  }
+  const lastRequest = lastRequestsOn(page).get(parsed.data.pullRequest.toLowerCase()) ?? null;
+  return Promise.resolve({ ok: true, lastRequest });
 };
 
 const handleCountOpenRequests = (page: GitHubPage, message: unknown): Promise<CountOpenRequestsReply> => {
@@ -149,6 +186,7 @@ export const pageHandlers: {
   [COUNT_OPEN_REQUESTS]: handleCountOpenRequests,
   [LOOK_UP_GROUP]: handleLookUpGroup,
   [REMOVE_REVIEWERS]: handleRemoveReviewers,
+  [READ_LAST_REQUEST]: handleReadLastRequest,
 };
 
 const answerFor =
@@ -164,4 +202,5 @@ export const listenToPopup = (page: GitHubPage): void => {
   pageMessenger.onMessage(COUNT_OPEN_REQUESTS, answerFor(page, pageHandlers[COUNT_OPEN_REQUESTS]));
   pageMessenger.onMessage(LOOK_UP_GROUP, answerFor(page, pageHandlers[LOOK_UP_GROUP]));
   pageMessenger.onMessage(REMOVE_REVIEWERS, answerFor(page, pageHandlers[REMOVE_REVIEWERS]));
+  pageMessenger.onMessage(READ_LAST_REQUEST, answerFor(page, pageHandlers[READ_LAST_REQUEST]));
 };

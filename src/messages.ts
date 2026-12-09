@@ -7,6 +7,7 @@ export const LIST_REVIEWERS = "list-reviewers";
 export const COUNT_OPEN_REQUESTS = "count-open-requests";
 export const LOOK_UP_GROUP = "look-up-group";
 export const REMOVE_REVIEWERS = "remove-reviewers";
+export const READ_LAST_REQUEST = "read-last-request";
 
 const popupSessionSchema = z.string().check(z.minLength(1), z.maxLength(100));
 
@@ -130,6 +131,17 @@ const reviewRequestOutcomeSchema = z.object({
 
 export type ReviewRequestOutcome = z.infer<typeof reviewRequestOutcomeSchema>;
 
+export const nobodyRequested = (): ReviewRequestOutcome => ({
+  added: [],
+  alreadyRequested: [],
+  unavailable: [],
+  notFound: [],
+  unconfirmed: [],
+  dropped: [],
+  gone: [],
+  skippedReviewed: [],
+});
+
 const removalOutcomeSchema = z.object({
   removed: loginsSchema,
   notRequested: loginsSchema,
@@ -149,6 +161,28 @@ export const requestReviewReplySchema = z.discriminatedUnion("ok", [
 ]);
 
 export type RequestReviewReply = z.infer<typeof requestReviewReplySchema>;
+
+export const readLastRequestMessageSchema = z.object({
+  session: popupSessionSchema,
+  pullRequest: pullRequestReferenceSchema,
+});
+
+export type ReadLastRequestMessage = z.infer<typeof readLastRequestMessageSchema>;
+
+const lastRequestSchema = z.object({
+  members: z.array(memberSchema),
+  receivedAt: z.number(),
+  reply: z.nullable(requestReviewReplySchema),
+});
+
+export type LastRequest = z.infer<typeof lastRequestSchema>;
+
+export const readLastRequestReplySchema = z.discriminatedUnion("ok", [
+  z.object({ ok: succeeded, lastRequest: z.nullable(lastRequestSchema) }),
+  failureSchema,
+]);
+
+export type ReadLastRequestReply = z.infer<typeof readLastRequestReplySchema>;
 
 export const listReviewersReplySchema = z.discriminatedUnion("ok", [
   z.extend(reviewerListSchema, { ok: succeeded }),

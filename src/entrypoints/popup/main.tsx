@@ -57,10 +57,10 @@ const mount = async () => {
   const tab = await readActiveTab();
   const popupTab = tab === null ? null : { id: tab.id, session: crypto.randomUUID() };
   const pullRequest = tab?.pullRequest ?? null;
-  const requestReview = (members: string[]): Promise<RequestReviewReply> =>
+  const requestReview = (members: string[], reRequest: string[]): Promise<RequestReviewReply> =>
     popupTab === null || pullRequest === null
       ? Promise.resolve(NO_TAB)
-      : requestReviewInTab(popupTab, pullRequest, members);
+      : requestReviewInTab(popupTab, pullRequest, members, reRequest);
   const listReviewers = (query: string): Promise<ListReviewersReply> =>
     popupTab === null ? Promise.resolve(NO_TAB) : listReviewersInTab(popupTab, query);
   const lookUpGroup = (members: string[]): Promise<LookUpGroupReply> =>

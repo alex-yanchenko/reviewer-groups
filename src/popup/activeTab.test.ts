@@ -18,6 +18,7 @@ const emptyOutcome = {
   unconfirmed: [],
   dropped: [],
   gone: [],
+  skippedReviewed: [],
 };
 
 describe("describePullRequest", () => {

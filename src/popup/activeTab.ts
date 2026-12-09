@@ -85,9 +85,10 @@ export const requestReviewInTab = (
   { id, session }: PopupTab,
   pullRequest: string,
   members: string[],
+  reRequest: string[],
 ): Promise<RequestReviewReply> =>
   sendToPicker(id, () =>
-    pageMessenger.sendMessage(REQUEST_REVIEW, { session, pullRequest, members }, id),
+    pageMessenger.sendMessage(REQUEST_REVIEW, { session, pullRequest, members, reRequest }, id),
   ).then(parseReply, describeFailureToAnswer);
 
 export const removeReviewersInTab = (

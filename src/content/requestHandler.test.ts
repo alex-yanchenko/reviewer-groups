@@ -24,6 +24,7 @@ describe("handleExtensionMessage", () => {
         session: "popup-1",
         pullRequest: "acme/widgets#7",
         members: ["mona"],
+        reRequest: [],
       }),
     ).toEqual({
       ok: true,
@@ -35,8 +36,78 @@ describe("handleExtensionMessage", () => {
         unconfirmed: [],
         dropped: [],
         gone: [],
+        skippedReviewed: [],
       },
     });
+  });
+
+  it("re-requests only the reviewers the message names to re-request", async () => {
+    const reviewerRows = [
+      { login: "river-chen", tooltips: ["river-chen requested changes"] },
+      { login: "sam-okafor", tooltips: ["sam-okafor approved these changes"] },
+    ];
+    mountPullRequestPage(document, { reviewerRows });
+    const github = createFakeGitHub(
+      [
+        { id: 301, login: "river-chen" },
+        { id: 303, login: "sam-okafor" },
+      ],
+      { conversation: { reviewerRows } },
+    );
+
+    expect(
+      await handleExtensionMessage(github.page, {
+        type: "request-review",
+        session: "popup-1",
+        pullRequest: "acme/widgets#7",
+        members: ["river-chen", "sam-okafor"],
+        reRequest: ["river-chen"],
+      }),
+    ).toEqual({
+      ok: true,
+      outcome: {
+        added: ["river-chen"],
+        alreadyRequested: [],
+        unavailable: [],
+        notFound: [],
+        unconfirmed: [],
+        dropped: [],
+        gone: [],
+        skippedReviewed: [{ login: "sam-okafor", reviewState: "approved" }],
+      },
+    });
+  });
+
+  it("answers that nothing was sent when the Reviewers box shows a row it cannot read", async () => {
+    const reviewerRows = [{ login: "noor-haddad", tooltips: [] }];
+    mountPullRequestPage(document, { reviewerRows });
+    const github = createFakeGitHub([{ id: 305, login: "noor-haddad" }], { conversation: { reviewerRows } });
+
+    expect(
+      await handleExtensionMessage(github.page, {
+        type: "request-review",
+        session: "popup-1",
+        pullRequest: "acme/widgets#7",
+        members: ["noor-haddad"],
+        reRequest: [],
+      }),
+    ).toEqual({ ok: false, error: "Could not tell who already reviewed; nothing was sent." });
+    expect(github.posts).toEqual([]);
+  });
+
+  it("refuses a request-review message whose logins to re-request are not GitHub logins", async () => {
+    mountPullRequestPage(document);
+    const github = createFakeGitHub([{ id: 301, login: "river-chen" }]);
+
+    expect(
+      await handleExtensionMessage(github.page, {
+        type: "request-review",
+        session: "popup-1",
+        pullRequest: "acme/widgets#7",
+        members: ["river-chen"],
+        reRequest: ["not a login"],
+      }),
+    ).toEqual({ ok: false, error: "The request did not carry a valid member list." });
   });
 
   it("answers with the reason when the tab cannot take a request", async () => {
@@ -49,6 +120,7 @@ describe("handleExtensionMessage", () => {
         session: "popup-1",
         pullRequest: "acme/widgets#7",
         members: ["mona"],
+        reRequest: [],
       }),
     ).toEqual({ ok: false, error: "Sign in to GitHub in this tab to request reviews." });
   });
@@ -74,6 +146,7 @@ describe("handleExtensionMessage", () => {
         session: "popup-1",
         pullRequest: "acme/widgets#7",
         members: ["mona"],
+        reRequest: [],
       }),
     ).toEqual({ ok: false, error: "GitHub answered 422." });
   });
@@ -88,6 +161,7 @@ describe("handleExtensionMessage", () => {
         session: "popup-1",
         pullRequest: "acme/widgets#8",
         members: ["mona"],
+        reRequest: [],
       }),
     ).toEqual({
       ok: false,
@@ -105,6 +179,7 @@ describe("handleExtensionMessage", () => {
         type: "request-review",
         session: "popup-1",
         members: ["mona"],
+        reRequest: [],
       }),
     ).toEqual({ ok: false, error: "The request did not carry a valid member list." });
     expect(github.posts).toEqual([]);
@@ -118,6 +193,7 @@ describe("handleExtensionMessage", () => {
         type: "request-review",
         session: "popup-1",
         members: ["not a login"],
+        reRequest: [],
       }),
     ).toEqual({ ok: false, error: "The request did not carry a valid member list." });
     expect(github.fetch).not.toHaveBeenCalled();

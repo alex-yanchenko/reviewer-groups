@@ -17,7 +17,7 @@ export const REMOVE_BUSY = "remove";
 const GROUP_LOOKUP = "group-lookup";
 
 export interface ReviewRequestTools {
-  requestReview: (members: string[]) => Promise<RequestReviewReply>;
+  requestReview: (members: string[], reRequest: string[]) => Promise<RequestReviewReply>;
   lookUpGroup: (members: string[]) => Promise<LookUpGroupReply>;
   removeReviewers: (members: string[]) => Promise<RemoveReviewersReply>;
   openRequests: OpenRequestCounter;
@@ -58,10 +58,14 @@ export const useReviewRequests = ({
     await rotation.restore(restoring).catch(() => undefined);
   };
 
-  const requestFrom = async (busyKey: string, members: string[]): Promise<RequestReviewReply> => {
+  const requestFrom = async (
+    busyKey: string,
+    members: string[],
+    reRequest: string[],
+  ): Promise<RequestReviewReply> => {
     setBusy(busyKey);
     setStatus("");
-    const reply = await requestReview(members);
+    const reply = await requestReview(members, reRequest);
     setBusy(null);
     setStatus(describeReply(reply));
     if (reply.ok) afterWriting(reply.outcome.added, reply.outcome.gone);
@@ -75,7 +79,7 @@ export const useReviewRequests = ({
       lookUp: (members) =>
         queryClient.fetchQuery({ queryKey: [GROUP_LOOKUP, members], queryFn: () => lookUpGroup(members) }),
       count: (login) => openRequests.count(login, { urgent: true }),
-      request: requestReview,
+      request: (members) => requestReview(members, []),
       lastAsked: await rotation.load().catch(() => ({})),
     });
     setBusy(null);
@@ -88,7 +92,7 @@ export const useReviewRequests = ({
 
   const requestGroup = async (group: Group): Promise<void> => {
     if (asksSome(group)) await askSomeOf(group);
-    else await requestFrom(group.id, group.members);
+    else await requestFrom(group.id, group.members, []);
   };
 
   const removeJustRequested = async (): Promise<void> => {

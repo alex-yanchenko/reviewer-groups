@@ -27,6 +27,7 @@ const outcome = (overrides: Partial<ReviewRequestOutcome>): ReviewRequestOutcome
   unconfirmed: [],
   dropped: [],
   gone: [],
+  skippedReviewed: [],
   ...overrides,
 });
 

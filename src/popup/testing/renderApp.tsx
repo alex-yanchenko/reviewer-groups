@@ -43,6 +43,7 @@ export const outcome = (overrides: Partial<ReviewRequestOutcome>): ReviewRequest
   unconfirmed: [],
   dropped: [],
   gone: [],
+  skippedReviewed: [],
   ...overrides,
 });
 
@@ -68,7 +69,7 @@ export interface RenderOptions {
   draft?: Draft;
   draftLoad?: Promise<Draft>;
   directory?: Directory;
-  requestReview?: (members: string[]) => Promise<RequestReviewReply>;
+  requestReview?: (members: string[], reRequest: string[]) => Promise<RequestReviewReply>;
   openRequestCounts?: Record<string, number>;
   countReply?: (login: string) => Promise<CountOpenRequestsReply>;
   lookUpGroup?: (members: string[]) => Promise<LookUpGroupReply>;
@@ -119,7 +120,7 @@ export const renderApp = ({
   draft = emptyDraft,
   draftLoad = Promise.resolve(draft),
   directory = EMPTY_DIRECTORY,
-  requestReview = vi.fn<(members: string[]) => Promise<RequestReviewReply>>(),
+  requestReview = vi.fn<(members: string[], reRequest: string[]) => Promise<RequestReviewReply>>(),
   openRequestCounts = {},
   countReply,
   lookUpGroup = everyoneAvailable,
@@ -161,9 +162,9 @@ export const renderApp = ({
     save: vi.fn<DraftStore["save"]>().mockResolvedValue(undefined),
   } satisfies DraftStore;
   let requestsSent = 0;
-  const countedRequest = (members: string[]) => {
+  const countedRequest = (members: string[], reRequest: string[]) => {
     requestsSent += 1;
-    return requestReview(members);
+    return requestReview(members, reRequest);
   };
   const listReviewers = vi
     .fn<(query: string) => Promise<ListReviewersReply>>()

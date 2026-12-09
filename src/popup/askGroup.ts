@@ -46,6 +46,7 @@ const emptyOutcome = (): ReviewRequestOutcome => ({
   unconfirmed: [],
   dropped: [],
   gone: [],
+  skippedReviewed: [],
 });
 
 const fewestOpenRequestsFirst = (a: RankedCandidate, b: RankedCandidate): number => {

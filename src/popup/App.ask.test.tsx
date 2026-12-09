@@ -26,7 +26,7 @@ describe("App asking some of a group", () => {
 
     expect((await screen.findByRole("status")).textContent).toBe("Picked grace-ops (1 open) from Platform.");
     expect(requestReview).toHaveBeenCalledTimes(1);
-    expect(requestReview).toHaveBeenCalledWith(["grace-ops"]);
+    expect(requestReview).toHaveBeenCalledWith(["grace-ops"], []);
   });
 
   it("raises the count of the person it just requested", async () => {

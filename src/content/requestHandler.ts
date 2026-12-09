@@ -13,6 +13,7 @@ import {
   type ListReviewersReply,
   type LookUpGroupReply,
   type RemoveReviewersReply,
+  type RequestReviewMessage,
   type RequestReviewReply,
 } from "../messages";
 import { PageCouldNotFinishError, pageMessenger, type PageProtocol } from "../pageMessenger";
@@ -23,6 +24,7 @@ import {
   PullRequestChangedError,
   PullRequestPageMissingError,
   ReviewerFormMissingError,
+  ReviewsUnreadableError,
 } from "./conversationPage";
 import {
   GitHubAnswerError,
@@ -45,6 +47,7 @@ const EXPECTED_FAILURES = [
   PullRequestPageMissingError,
   RequestInProgressError,
   ReviewerFormMissingError,
+  ReviewsUnreadableError,
   SearchAnswerUnreadableError,
   SearchLimitedError,
 ];
@@ -68,9 +71,12 @@ const handleListReviewers = (page: GitHubPage, message: unknown): Promise<ListRe
   );
 };
 
-const requestFromThisPullRequest = async (page: GitHubPage, pullRequest: string, members: string[]) => {
+const requestFromThisPullRequest = async (
+  page: GitHubPage,
+  { pullRequest, members, reRequest }: RequestReviewMessage,
+) => {
   if (!isShowingPullRequest(page.doc, pullRequest)) throw new PullRequestChangedError();
-  return requestReviewFrom(page, members);
+  return requestReviewFrom(page, members, reRequest);
 };
 
 const handleRequestReview = (page: GitHubPage, message: unknown): Promise<RequestReviewReply> => {
@@ -79,7 +85,7 @@ const handleRequestReview = (page: GitHubPage, message: unknown): Promise<Reques
     return Promise.resolve({ ok: false, error: "The request did not carry a valid member list." });
   }
   page.conversation.enterSession(parsed.data.session);
-  return requestFromThisPullRequest(page, parsed.data.pullRequest, parsed.data.members).then(
+  return requestFromThisPullRequest(page, parsed.data).then(
     (outcome) => ({ ok: true, outcome }),
     replyWithExpectedFailure,
   );

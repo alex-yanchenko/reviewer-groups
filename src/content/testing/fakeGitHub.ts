@@ -45,6 +45,7 @@ export interface FakeGitHub {
   profileChecks: string[];
   conversationFetches: () => number;
   requestedLogins: () => string[];
+  leaveReview: (row: ReviewerRow) => void;
 }
 
 export const PULL_REQUEST_PATH = "/acme/widgets/pull/7";
@@ -63,15 +64,28 @@ export interface ReviewerRow {
   login: string;
   tooltips: string[];
   menuIcons?: number;
+  pendingMarker?: boolean;
 }
 
-const buildReviewerRow = (doc: Document, { login, tooltips, menuIcons = 0 }: ReviewerRow) => {
+const buildPendingMarker = (doc: Document, login: string) => {
+  const button = doc.createElement("button");
+  button.type = "button";
+  button.id = `awaiting-review-${login}`;
+  button.setAttribute("aria-label", `Awaiting requested review from ${login}`);
+  return button;
+};
+
+const buildReviewerRow = (
+  doc: Document,
+  { login, tooltips, menuIcons = 0, pendingMarker = false }: ReviewerRow,
+) => {
   const row = doc.createElement("div");
   row.className = "d-flex flex-items-center mb-2";
   const link = doc.createElement("a");
   link.href = `/${login}`;
   link.textContent = login;
   row.append(link);
+  if (pendingMarker) row.append(buildPendingMarker(doc, login));
   for (let index = 0; index < menuIcons; index += 1) {
     const icon = doc.createElementNS("http://www.w3.org/2000/svg", "svg");
     icon.setAttribute("class", "octicon octicon-check");
@@ -243,9 +257,15 @@ export const createFakeGitHub = (people: FakePerson[], options: FakeGitHubOption
   };
 
   let conversationFetches = 0;
+  const conversation: FakeConversationPage = { ...options.conversation };
+  const leaveReview = (row: ReviewerRow) => {
+    conversation.reviewerRows = [
+      ...(conversation.reviewerRows ?? []).filter((existing) => existing.login !== row.login),
+      row,
+    ];
+  };
   const answerConversation = () => {
     conversationFetches += 1;
-    const conversation = options.conversation ?? {};
     if (conversation.status !== undefined) return new Response("", { status: conversation.status });
     if (conversation.redirectedToLogin) return loginRedirect();
     return new Response(buildConversationPage(conversation), { headers: { "content-type": "text/html" } });
@@ -279,5 +299,6 @@ export const createFakeGitHub = (people: FakePerson[], options: FakeGitHubOption
     profileChecks,
     conversationFetches: () => conversationFetches,
     requestedLogins,
+    leaveReview,
   };
 };

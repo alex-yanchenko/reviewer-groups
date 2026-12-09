@@ -39,7 +39,7 @@ export interface AppProps {
   store: WatchedGroupStore;
   drafts: DraftStore;
   directory: DirectoryStore;
-  requestReview: (members: string[]) => Promise<RequestReviewReply>;
+  requestReview: (members: string[], reRequest: string[]) => Promise<RequestReviewReply>;
   listReviewers: (query: string) => Promise<ListReviewersReply>;
   openRequests: OpenRequestCounter;
   lookUpGroup: (members: string[]) => Promise<LookUpGroupReply>;
@@ -150,7 +150,7 @@ export function App({
     draft.editingGroupId === null ? undefined : groups?.find((group) => group.id === draft.editingGroupId);
 
   const requestSelection = async () => {
-    const reply = await requestFrom(SELECTION_BUSY, draft.selection);
+    const reply = await requestFrom(SELECTION_BUSY, draft.selection, draft.selection);
     if (reply.ok) updateDraft(emptiedDraft(draft));
   };
 
@@ -270,7 +270,7 @@ export function App({
           reviewed={reviewers.reviewed}
           busy={busy === RE_REQUEST_BUSY}
           locked={busy !== null}
-          onReRequest={(logins) => void requestFrom(RE_REQUEST_BUSY, logins)}
+          onReRequest={(logins) => void requestFrom(RE_REQUEST_BUSY, logins, logins)}
         />
       )}
 

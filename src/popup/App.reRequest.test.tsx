@@ -46,7 +46,7 @@ describe("App re-requesting reviews after a push", () => {
 
     expect((await screen.findByRole("status")).textContent).toBe("Requested ada-dev, grace-ops.");
     expect(requestReview).toHaveBeenCalledTimes(1);
-    expect(requestReview).toHaveBeenCalledWith(["ada-dev", "grace-ops"]);
+    expect(requestReview).toHaveBeenCalledWith(["ada-dev", "grace-ops"], ["ada-dev", "grace-ops"]);
   });
 
   it("includes the people who approved once their box is ticked", async () => {
@@ -57,7 +57,10 @@ describe("App re-requesting reviews after a push", () => {
     fireEvent.click(screen.getByRole("button", { name: "Re-request 3 who reviewed" }));
 
     await screen.findByRole("status");
-    expect(requestReview).toHaveBeenCalledWith(["ada-dev", "linus-qa", "grace-ops"]);
+    expect(requestReview).toHaveBeenCalledWith(
+      ["ada-dev", "linus-qa", "grace-ops"],
+      ["ada-dev", "linus-qa", "grace-ops"],
+    );
     expect(
       within(screen.getByRole("region", { name: "Re-request reviews" })).getByText(
         "Reviewed: ada-dev (changes requested), linus-qa (approved), grace-ops (commented).",

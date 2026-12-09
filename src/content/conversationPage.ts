@@ -1,4 +1,4 @@
-import type { ReviewState } from "../messages";
+import type { ReviewLeft, ReviewState } from "../messages";
 import { GitHubAnswerError, type GitHubPage } from "./githubPage";
 
 const REVIEWER_FORM = 'form[action$="/review-requests"]';
@@ -77,7 +77,7 @@ export const landedOnLoginPage = (response: Response): boolean => {
 export const showsSignInForm = (html: string): boolean =>
   new DOMParser().parseFromString(html, "text/html").querySelector(SIGN_IN_FORM) !== null;
 
-const fetchConversation = async ({ doc, fetch }: GitHubPage, path: string): Promise<Document> => {
+export const readFreshConversation = async ({ doc, fetch }: GitHubPage, path: string): Promise<Document> => {
   const response = await fetch(pullRequestUrl(doc, "", path).href, {
     headers: { Accept: "text/html" },
     credentials: "same-origin",
@@ -97,7 +97,7 @@ export const readConversation = async (
   }
   const cached = page.conversation.read(path);
   if (cached !== null) return cached;
-  const fetched = await fetchConversation(page, path);
+  const fetched = await readFreshConversation(page, path);
   page.conversation.keep(path, fetched);
   return fetched;
 };
@@ -145,10 +145,27 @@ const REVIEW_STATE_TOOLTIPS: [RegExp, ReviewState][] = [
   [/left review comments/i, "commented"],
 ];
 
+const PENDING_REQUEST_MARKER = /^Awaiting requested review from /i;
+
+const tooltipsOf = (row: Element): string[] =>
+  [...row.querySelectorAll("tool-tip")].map((tooltip) => tooltip.textContent?.trim() ?? "");
+
 const reviewStateOf = (row: Element): ReviewState | undefined => {
-  const tooltips = [...row.querySelectorAll("tool-tip")].map((tooltip) => tooltip.textContent ?? "");
+  const tooltips = tooltipsOf(row);
   return REVIEW_STATE_TOOLTIPS.find(([pattern]) => tooltips.some((text) => pattern.test(text)))?.[1];
 };
+
+const showsPendingRequest = (row: Element): boolean =>
+  [...row.querySelectorAll("[aria-label]")].some((element) =>
+    PENDING_REQUEST_MARKER.test(element.getAttribute("aria-label") ?? ""),
+  ) || tooltipsOf(row).some((text) => PENDING_REQUEST_MARKER.test(text));
+
+export class ReviewsUnreadableError extends Error {
+  override readonly name = "ReviewsUnreadableError";
+  constructor() {
+    super("Could not tell who already reviewed; nothing was sent.");
+  }
+}
 
 const PULL_REQUEST_AUTHOR = ".js-discussion a.author";
 
@@ -157,23 +174,33 @@ export const readAuthor = (doc: Document): string | null => {
   return author.length > 0 ? author : null;
 };
 
-export interface ReviewLeft {
-  login: string;
-  reviewState: ReviewState;
-}
-
-const reviewLeftIn = (row: Element): ReviewLeft[] => {
-  const login = [...row.querySelectorAll("a")]
+const loginIn = (row: Element): string | undefined =>
+  [...row.querySelectorAll("a")]
     .map((link) => link.textContent?.trim() ?? "")
     .find((text) => text.length > 0);
+
+const reviewLeftIn = (row: Element): ReviewLeft[] => {
+  const login = loginIn(row);
   const reviewState = reviewStateOf(row);
   return login !== undefined && reviewState !== undefined ? [{ login, reviewState }] : [];
 };
 
-export const readReviewsLeft = (doc: Document): ReviewLeft[] => {
+const reviewerRowsOf = (doc: Document): Element[] => {
   const sidebar = doc.querySelector(REVIEWER_FORM)?.closest(SIDEBAR_ITEM);
-  return [...(sidebar?.querySelectorAll(REVIEWER_ROW) ?? [])].flatMap(reviewLeftIn);
+  return [...(sidebar?.querySelectorAll(REVIEWER_ROW) ?? [])];
 };
+
+export const readReviewsLeft = (doc: Document): ReviewLeft[] => reviewerRowsOf(doc).flatMap(reviewLeftIn);
+
+const reviewLeftOrPendingIn = (row: Element): ReviewLeft[] => {
+  if (showsPendingRequest(row)) return [];
+  const review = reviewLeftIn(row);
+  if (review.length === 0) throw new ReviewsUnreadableError();
+  return review;
+};
+
+export const readEveryReviewLeft = (doc: Document): ReviewLeft[] =>
+  reviewerRowsOf(doc).flatMap(reviewLeftOrPendingIn);
 
 export const readReviewStates = (doc: Document): Map<string, ReviewState> =>
   new Map(readReviewsLeft(doc).map(({ login, reviewState }) => [login.toLowerCase(), reviewState]));

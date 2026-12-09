@@ -86,6 +86,7 @@ const requestReview = (members: string[]): Promise<RequestReviewReply> =>
       unconfirmed: [],
       dropped: [],
       gone: [],
+      skippedReviewed: [],
     },
   });
 

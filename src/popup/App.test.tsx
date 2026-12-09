@@ -130,7 +130,7 @@ describe("App on a pull request", () => {
 
     expect((await screen.findByRole("status")).textContent).toBe("Requested mona, hubot.");
     expect(requestReview).toHaveBeenCalledTimes(1);
-    expect(requestReview).toHaveBeenCalledWith(["mona", "hubot"]);
+    expect(requestReview).toHaveBeenCalledWith(["mona", "hubot"], ["mona", "hubot"]);
     expect(isTicked("mona")).toBe(false);
     expect(saveDraft).toHaveBeenLastCalledWith(emptyDraft);
   });
@@ -325,7 +325,7 @@ describe("App on a pull request", () => {
 
     expect((await screen.findByRole("status")).textContent).toBe("Requested mona. Already requested: hubot.");
     expect(requestReview).toHaveBeenCalledTimes(1);
-    expect(requestReview).toHaveBeenCalledWith(["mona", "hubot"]);
+    expect(requestReview).toHaveBeenCalledWith(["mona", "hubot"], []);
   });
 
   it("names the pull request it is working on", async () => {

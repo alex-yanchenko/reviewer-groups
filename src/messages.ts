@@ -16,6 +16,7 @@ export const requestReviewMessageSchema = z.object({
   session: popupSessionSchema,
   pullRequest: pullRequestReferenceSchema,
   members: z.array(memberSchema).check(z.minLength(1)),
+  reRequest: z.array(memberSchema),
 });
 
 export type RequestReviewMessage = z.infer<typeof requestReviewMessageSchema>;
@@ -112,6 +113,10 @@ export type GroupLookup = z.infer<typeof groupLookupSchema>;
 
 const loginsSchema = z.array(z.string());
 
+const reviewLeftSchema = z.object({ login: z.string(), reviewState: reviewStateSchema });
+
+export type ReviewLeft = z.infer<typeof reviewLeftSchema>;
+
 const reviewRequestOutcomeSchema = z.object({
   added: loginsSchema,
   alreadyRequested: loginsSchema,
@@ -120,6 +125,7 @@ const reviewRequestOutcomeSchema = z.object({
   unconfirmed: loginsSchema,
   dropped: loginsSchema,
   gone: loginsSchema,
+  skippedReviewed: z.array(reviewLeftSchema),
 });
 
 export type ReviewRequestOutcome = z.infer<typeof reviewRequestOutcomeSchema>;
@@ -187,10 +193,20 @@ export const describeOutcomeProblems = (outcome: ReviewRequestOutcome): string =
     listSentence("GitHub also removed: ", outcome.dropped, " Check the pull request."),
   ]);
 
+export const REVIEW_STATE_WORDS: Record<ReviewState, string> = {
+  approved: "approved",
+  changesRequested: "changes requested",
+  commented: "commented",
+};
+
+export const describeReviewLeft = ({ login, reviewState }: ReviewLeft): string =>
+  `${login} (${REVIEW_STATE_WORDS[reviewState]})`;
+
 export const describeOutcome = (outcome: ReviewRequestOutcome): string =>
   joinSentences([
     outcome.added.length > 0 ? listSentence("Requested ", outcome.added) : "Nobody new to request.",
     listSentence("Already requested: ", outcome.alreadyRequested),
+    listSentence("Skipped who already reviewed: ", outcome.skippedReviewed.map(describeReviewLeft)),
     describeOutcomeProblems(outcome),
   ]);
 

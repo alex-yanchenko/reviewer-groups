@@ -4,25 +4,30 @@ import type {
   RemovalOutcome,
   ReviewerCandidate,
   ReviewerList,
+  ReviewLeft,
   ReviewRequestOutcome,
   ReviewState,
 } from "../messages";
 import {
+  findReviewerForm,
   landedOnLoginPage,
   NotSignedInError,
   pullRequestPath,
   pullRequestUrl,
   readAuthor,
   readConversation,
+  readEveryReviewLeft,
+  readFreshConversation,
   readReviewerForm,
   readReviewsLeft,
   readReviewStates,
+  ReviewsUnreadableError,
   showFreshSidebar,
   showsSignInForm,
 } from "./conversationPage";
 import { GitHubAnswerError, type GitHubPage } from "./githubPage";
 
-export { GitHubAnswerError };
+export { GitHubAnswerError, ReviewsUnreadableError };
 export type { GitHubPage };
 
 const USER_FIELD = "reviewer_user_ids[]";
@@ -254,7 +259,30 @@ const sortOutGoneAccounts = async (page: GitHubPage, outcome: ReviewRequestOutco
   outcome.gone = checked.filter(({ gone }) => gone).map(({ login }) => login);
 };
 
-const requestLookedUpMembers = async (page: GitHubPage, members: readonly string[]) => {
+const reviewsLeftNow = async (page: GitHubPage, path: string): Promise<ReviewLeft[]> => {
+  const fresh = await readFreshConversation(page, path);
+  findReviewerForm(page, fresh, path);
+  return readEveryReviewLeft(fresh);
+};
+
+const withoutUnaskedReviewers = <Asked extends { member: string }>(
+  asked: Asked[],
+  reviews: ReviewLeft[],
+  reRequest: readonly string[],
+  outcome: ReviewRequestOutcome,
+): Asked[] =>
+  asked.filter(({ member }) => {
+    const review = reviews.find(({ login }) => sameLogin(login, member));
+    if (review === undefined || reRequest.some((login) => sameLogin(login, member))) return true;
+    outcome.skippedReviewed.push({ login: member, reviewState: review.reviewState });
+    return false;
+  });
+
+const requestLookedUpMembers = async (
+  page: GitHubPage,
+  members: readonly string[],
+  reRequest: readonly string[],
+) => {
   const path = pullRequestPath(page.doc);
   await readReviewerForm(page, path);
   const outcome: ReviewRequestOutcome = {
@@ -265,6 +293,7 @@ const requestLookedUpMembers = async (page: GitHubPage, members: readonly string
     unconfirmed: [],
     dropped: [],
     gone: [],
+    skippedReviewed: [],
   };
   const toAdd: { member: string; entry: ReviewerEntry }[] = [];
   for (const { member, entry } of await Promise.all(
@@ -278,9 +307,11 @@ const requestLookedUpMembers = async (page: GitHubPage, members: readonly string
   await sortOutGoneAccounts(page, outcome);
   if (toAdd.length === 0) return outcome;
   const before = await currentlyRequested(page, path);
-  await sendReviewers(page, [...before, ...toAdd.map(({ entry }) => entry)], path);
+  const sending = withoutUnaskedReviewers(toAdd, await reviewsLeftNow(page, path), reRequest, outcome);
+  if (sending.length === 0) return outcome;
+  await sendReviewers(page, [...before, ...sending.map(({ entry }) => entry)], path);
   const confirmed = await confirmedRequests(page, path);
-  for (const { member } of toAdd) {
+  for (const { member } of sending) {
     (isRequestedIn(confirmed, member) ? outcome.added : outcome.unconfirmed).push(member);
   }
   outcome.dropped.push(...droppedAccordingTo(before, confirmed));
@@ -302,7 +333,8 @@ const withWriteLock = async <Result>(write: () => Promise<Result>): Promise<Resu
 export const requestReviewFrom = (
   page: GitHubPage,
   members: readonly string[],
-): Promise<ReviewRequestOutcome> => withWriteLock(() => requestLookedUpMembers(page, members));
+  reRequest: readonly string[] = [],
+): Promise<ReviewRequestOutcome> => withWriteLock(() => requestLookedUpMembers(page, members, reRequest));
 
 const removeRequestedMembers = async (page: GitHubPage, members: readonly string[]) => {
   const path = pullRequestPath(page.doc);

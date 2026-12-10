@@ -28,6 +28,10 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
+      - name: Check that every popup view keeps one scroll area and never scrolls the page
+        run: pnpm check:layout
+        env:
+          CHROME_FLAGS: --no-sandbox
       - run: pnpm build
       - name: Lint the built extension with web-ext
         run: |

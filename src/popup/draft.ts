@@ -2,20 +2,22 @@ import * as z from "zod/mini";
 import { memberSchema } from "../groups/group";
 import type { StoredItem } from "./storedItems";
 
-const draftSchema = z.object({
-  selection: z.array(memberSchema),
-  editingGroupId: z.nullable(z.string()),
-  firstRunTicked: z.optional(z.object({ pullRequest: z.string(), logins: z.array(memberSchema) })),
+const groupEditSchema = z.object({
+  groupId: z.nullable(z.string()),
+  name: z.string(),
+  members: z.array(memberSchema),
+  ask: z.string(),
+  repos: z.string(),
+  fromTicks: z.boolean(),
 });
+
+export type GroupEdit = z.infer<typeof groupEditSchema>;
+
+const draftSchema = z.object({ editing: z.nullable(groupEditSchema) });
 
 export type Draft = z.infer<typeof draftSchema>;
 
-export const EMPTY_DRAFT: Draft = { selection: [], editingGroupId: null };
-
-export const emptiedDraft = ({ firstRunTicked }: Draft): Draft => ({
-  ...EMPTY_DRAFT,
-  ...(firstRunTicked === undefined ? {} : { firstRunTicked }),
-});
+export const EMPTY_DRAFT: Draft = { editing: null };
 
 export const loadDraft = async (item: StoredItem): Promise<Draft> => {
   const result = draftSchema.safeParse(await item.getValue());

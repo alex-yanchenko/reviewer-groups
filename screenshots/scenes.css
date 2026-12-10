@@ -50,7 +50,7 @@ body {
     0 24px 48px rgba(31, 35, 40, 0.16),
     0 2px 6px rgba(31, 35, 40, 0.08);
   overflow: hidden;
-  max-height: 580px;
+  max-height: 600px;
 }
 
 body.social {
@@ -75,7 +75,11 @@ body.social .pitch .repo {
 
 body.social .window {
   zoom: 1.1;
-  max-height: 520px;
+  max-height: 560px;
+}
+
+body.social .popup {
+  max-height: 560px;
 }
 
 body.promo,

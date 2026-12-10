@@ -5,7 +5,9 @@ export type StoredItem = Pick<WxtStorageItem<unknown, Record<string, unknown>>, 
 export const DRAFT_KEY = "draft";
 export const DIRECTORY_KEY = "directory";
 export const LAST_ASKED_KEY = "lastAsked";
+export const LAST_TAB_KEY = "popupTab";
 
 export const draftItem: StoredItem = storage.defineItem<unknown>(`session:${DRAFT_KEY}`);
 export const directoryItem: StoredItem = storage.defineItem<unknown>(`local:${DIRECTORY_KEY}`);
 export const lastAskedItem: StoredItem = storage.defineItem<unknown>(`local:${LAST_ASKED_KEY}`);
+export const lastTabItem: StoredItem = storage.defineItem<unknown>(`local:${LAST_TAB_KEY}`);

@@ -1,9 +1,12 @@
-import type { ReviewState } from "../messages";
+import type { ReviewLeft, ReviewState } from "../messages";
 import { GitHubAnswerError, type GitHubPage } from "./githubPage";
 
 const REVIEWER_FORM = 'form[action$="/review-requests"]';
 const SIDEBAR_ITEM = ".discussion-sidebar-item";
 const REVIEWER_ROW = "div.d-flex.flex-items-center";
+const REVIEWER_NAME = "[data-assignee-name]";
+const COPILOT_REVIEWER = '[data-hovercard-type="copilot"]';
+const NO_REVIEWS = /\bNo reviews\b/;
 const SIGNED_IN_LOGIN = 'meta[name="user-login"]';
 const PULL_REQUEST_PATH = /^\/[^/]+\/[^/]+\/pull\/\d+(?=\/|$)/;
 const SIGN_IN_FORM = 'form[action="/session"]';
@@ -77,7 +80,7 @@ export const landedOnLoginPage = (response: Response): boolean => {
 export const showsSignInForm = (html: string): boolean =>
   new DOMParser().parseFromString(html, "text/html").querySelector(SIGN_IN_FORM) !== null;
 
-const fetchConversation = async ({ doc, fetch }: GitHubPage, path: string): Promise<Document> => {
+export const readFreshConversation = async ({ doc, fetch }: GitHubPage, path: string): Promise<Document> => {
   const response = await fetch(pullRequestUrl(doc, "", path).href, {
     headers: { Accept: "text/html" },
     credentials: "same-origin",
@@ -97,7 +100,7 @@ export const readConversation = async (
   }
   const cached = page.conversation.read(path);
   if (cached !== null) return cached;
-  const fetched = await fetchConversation(page, path);
+  const fetched = await readFreshConversation(page, path);
   page.conversation.keep(path, fetched);
   return fetched;
 };
@@ -145,10 +148,27 @@ const REVIEW_STATE_TOOLTIPS: [RegExp, ReviewState][] = [
   [/left review comments/i, "commented"],
 ];
 
+const PENDING_REQUEST_MARKER = /^Awaiting requested review from /i;
+
+const tooltipsOf = (row: Element): string[] =>
+  [...row.querySelectorAll("tool-tip")].map((tooltip) => tooltip.textContent?.trim() ?? "");
+
 const reviewStateOf = (row: Element): ReviewState | undefined => {
-  const tooltips = [...row.querySelectorAll("tool-tip")].map((tooltip) => tooltip.textContent ?? "");
+  const tooltips = tooltipsOf(row);
   return REVIEW_STATE_TOOLTIPS.find(([pattern]) => tooltips.some((text) => pattern.test(text)))?.[1];
 };
+
+const showsPendingRequest = (row: Element): boolean =>
+  [...row.querySelectorAll("[aria-label]")].some((element) =>
+    PENDING_REQUEST_MARKER.test(element.getAttribute("aria-label") ?? ""),
+  ) || tooltipsOf(row).some((text) => PENDING_REQUEST_MARKER.test(text));
+
+export class ReviewsUnreadableError extends Error {
+  override readonly name = "ReviewsUnreadableError";
+  constructor() {
+    super("Could not tell who already reviewed; nothing was sent.");
+  }
+}
 
 const PULL_REQUEST_AUTHOR = ".js-discussion a.author";
 
@@ -157,22 +177,62 @@ export const readAuthor = (doc: Document): string | null => {
   return author.length > 0 ? author : null;
 };
 
-export interface ReviewLeft {
-  login: string;
-  reviewState: ReviewState;
-}
-
-const reviewLeftIn = (row: Element): ReviewLeft[] => {
-  const login = [...row.querySelectorAll("a")]
+const loginIn = (row: Element): string | undefined =>
+  [...row.querySelectorAll("a")]
     .map((link) => link.textContent?.trim() ?? "")
     .find((text) => text.length > 0);
+
+const reviewLeftIn = (row: Element): ReviewLeft[] => {
+  const login = loginIn(row);
   const reviewState = reviewStateOf(row);
   return login !== undefined && reviewState !== undefined ? [{ login, reviewState }] : [];
 };
 
+const reviewersSidebarOf = (doc: Document): Element | null =>
+  doc.querySelector(REVIEWER_FORM)?.closest(SIDEBAR_ITEM) ?? null;
+
+const isNestedInAnotherRow = (row: Element, sidebar: Element): boolean => {
+  const outer = row.parentElement?.closest(REVIEWER_ROW);
+  return outer !== null && outer !== undefined && sidebar.contains(outer);
+};
+
+const reviewerRowsIn = (sidebar: Element): Element[] =>
+  [...sidebar.querySelectorAll(REVIEWER_ROW)].filter(
+    (row) => row.querySelector(REVIEWER_NAME) !== null && !isNestedInAnotherRow(row, sidebar),
+  );
+
+const isCopilotNotReviewing = (row: Element): boolean =>
+  row.querySelector(COPILOT_REVIEWER) !== null &&
+  reviewStateOf(row) === undefined &&
+  !showsPendingRequest(row);
+
+const reviewersOf = (sidebar: Element): Element[] =>
+  reviewerRowsIn(sidebar).filter((row) => !isCopilotNotReviewing(row));
+
 export const readReviewsLeft = (doc: Document): ReviewLeft[] => {
-  const sidebar = doc.querySelector(REVIEWER_FORM)?.closest(SIDEBAR_ITEM);
-  return [...(sidebar?.querySelectorAll(REVIEWER_ROW) ?? [])].flatMap(reviewLeftIn);
+  const sidebar = reviewersSidebarOf(doc);
+  return sidebar === null ? [] : reviewersOf(sidebar).flatMap(reviewLeftIn);
+};
+
+const reviewLeftOrPendingIn = (row: Element): ReviewLeft[] => {
+  if (showsPendingRequest(row)) return [];
+  const review = reviewLeftIn(row);
+  if (review.length === 0) throw new ReviewsUnreadableError();
+  return review;
+};
+
+const saysNoReviews = (sidebar: Element): boolean => NO_REVIEWS.test(sidebar.textContent ?? "");
+
+const everyNamedReviewerHasARow = (sidebar: Element): boolean => {
+  const named = sidebar.querySelectorAll(REVIEWER_NAME).length;
+  if (named === 0) return saysNoReviews(sidebar);
+  return named === reviewerRowsIn(sidebar).length;
+};
+
+export const readEveryReviewLeft = (doc: Document): ReviewLeft[] => {
+  const sidebar = reviewersSidebarOf(doc);
+  if (sidebar === null || !everyNamedReviewerHasARow(sidebar)) throw new ReviewsUnreadableError();
+  return reviewersOf(sidebar).flatMap(reviewLeftOrPendingIn);
 };
 
 export const readReviewStates = (doc: Document): Map<string, ReviewState> =>

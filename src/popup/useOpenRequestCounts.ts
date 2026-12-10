@@ -13,13 +13,17 @@ const countablePeopleShown = (reviewers: Reviewers): string[] =>
         .map((candidate) => candidate.login)
     : [];
 
-export const useOpenRequestCounts = (counter: OpenRequestCounter, reviewers: Reviewers): CountSnapshot => {
+export const useOpenRequestCounts = (
+  counter: OpenRequestCounter,
+  reviewers: Reviewers,
+  shown: boolean,
+): CountSnapshot => {
   const snapshot = useSyncExternalStore(counter.subscribe, counter.snapshot);
-  const shown = countablePeopleShown(reviewers).join(" ");
+  const counted = shown ? countablePeopleShown(reviewers).join(" ") : "";
 
   useEffect(() => {
-    for (const login of shown.split(" ").filter((part) => part.length > 0)) void counter.count(login);
-  }, [counter, shown]);
+    for (const login of counted.split(" ").filter((part) => part.length > 0)) void counter.count(login);
+  }, [counter, counted]);
 
   return snapshot;
 };

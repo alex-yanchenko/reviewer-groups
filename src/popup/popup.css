@@ -873,9 +873,9 @@ summary:focus-visible {
 .editor .field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
   margin: 0;
-  padding: 6px 12px;
+  padding: 4px 12px;
   border: 0;
 }
 
@@ -887,7 +887,7 @@ summary:focus-visible {
 }
 
 .editor > .field-label {
-  padding: 6px 12px 2px;
+  padding: 4px 12px 0;
 }
 
 .editor input[type="text"],
@@ -897,7 +897,15 @@ summary:focus-visible {
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 6px;
-  padding: 5px 10px;
+  padding: 4px 10px;
+}
+
+.editor .search {
+  margin: 4px 10px;
+}
+
+.editor .search svg {
+  top: 7px;
 }
 
 .editor .search input {
@@ -907,8 +915,8 @@ summary:focus-visible {
 .chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  padding: 4px 12px 6px;
+  gap: 5px 6px;
+  padding: 4px 12px 2px;
 }
 
 .chip {
@@ -973,8 +981,8 @@ summary:focus-visible {
 }
 
 .more-options {
-  margin: 6px 12px;
-  padding-top: 8px;
+  margin: 4px 12px 0;
+  padding: 6px 0 4px;
   border-top: 1px solid var(--border);
 }
 
@@ -983,31 +991,34 @@ summary:focus-visible {
   cursor: pointer;
 }
 
-.editor .more-options .field {
-  padding: 6px 0;
-}
-
-.more-options .note {
-  margin: 0 0 4px;
-}
-
-.segmented {
+.option-row {
   display: flex;
   align-items: center;
   gap: 10px;
+  margin-top: 6px;
 }
 
-.segmented label {
+.option-row label {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  cursor: pointer;
 }
 
-.segmented input[type="radio"] {
+.option-row input[type="radio"] {
   margin: 0;
   accent-color: var(--accent);
 }
 
+.option-row .field-label {
+  flex: none;
+}
+
+.option-row input[type="text"] {
+  flex: 1;
+  min-width: 0;
+}
+
 .ask-count {
-  width: 64px;
+  width: 56px;
 }

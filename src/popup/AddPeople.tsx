@@ -35,7 +35,8 @@ export function AddPeople({
           aria-expanded={open}
           aria-controls={listId}
           aria-autocomplete="list"
-          placeholder="Add people: search, or type logins and press Enter"
+          placeholder="Add people, or type logins and Enter"
+          title="Search for people, or type logins separated by commas and press Enter"
           value={search}
           onChange={(event) => onSearch(event.target.value)}
           onKeyDown={addTypedOnEnter}

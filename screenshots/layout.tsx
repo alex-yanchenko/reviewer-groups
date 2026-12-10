@@ -145,6 +145,36 @@ const heavyOutcome: KeptOutcome = {
 
 const tickedGroups = manyGroups.slice(0, 12).map(({ id }) => id);
 
+const ordinaryNewGroup: Draft = {
+  editing: {
+    groupId: null,
+    name: "",
+    members: ["maya-kowalski", "sofia-lindqvist", "northwind/payments-platform"],
+    ask: "",
+    repos: "",
+    fromTicks: false,
+  },
+};
+
+const moreOptions = () => waitForElement<HTMLDetailsElement>(".more-options");
+
+const openMoreOptions = async () => {
+  const details = await moreOptions();
+  if (!details.open) details.querySelector("summary")?.click();
+  await settle();
+};
+
+const popupHeightNow = () =>
+  Math.round(document.querySelector(".popup")?.getBoundingClientRect().height ?? 0);
+
+const askChoice = async (label: "Everyone" | "Some") => {
+  const radios = [...(await moreOptions()).querySelectorAll<HTMLInputElement>('input[type="radio"]')];
+  radios.find((radio) => radio.parentElement?.textContent?.trim() === label)?.click();
+  await settle();
+};
+
+const askToggle = { before: 0, afterSome: 0, afterEveryone: 0 };
+
 const openStripDetails = async () => {
   const summary = await waitForElement<HTMLElement>(".strip-more summary");
   summary.click();
@@ -160,6 +190,8 @@ interface View {
   listError?: string;
   footerButton?: true;
   sendsForever?: true;
+  fitsWithoutScrolling?: true;
+  verify?: () => string[];
   ready: () => Promise<unknown>;
   play?: () => Promise<unknown>;
 }
@@ -216,6 +248,42 @@ const views: Record<string, View> = {
       typeInto(await waitForInput("Add people"), "a");
       await waitForElement('[aria-label="People found"] li:nth-child(15)');
     },
+  },
+  "editor-new-group-with-options-open": {
+    ...onPullRequest,
+    stored: stored(manyGroups),
+    tab: "groups",
+    ticks: NO_TICKS,
+    draft: ordinaryNewGroup,
+    fitsWithoutScrolling: true,
+    ready: () => waitForInput("Add people"),
+    play: openMoreOptions,
+  },
+  "editor-ask-some-then-everyone": {
+    ...onPullRequest,
+    stored: stored(manyGroups),
+    tab: "groups",
+    ticks: NO_TICKS,
+    draft: ordinaryNewGroup,
+    ready: () => waitForInput("Add people"),
+    play: async () => {
+      await openMoreOptions();
+      askToggle.before = popupHeightNow();
+      await askChoice("Some");
+      askToggle.afterSome = popupHeightNow();
+      await askChoice("Everyone");
+      askToggle.afterEveryone = popupHeightNow();
+    },
+    verify: () => [
+      ...(document.querySelector<HTMLDetailsElement>(".more-options")?.open === true
+        ? []
+        : ["More options closed after Ask went from Some back to Everyone"]),
+      ...(askToggle.afterSome === askToggle.before && askToggle.afterEveryone === askToggle.before
+        ? []
+        : [
+            `the popup went from ${askToggle.before}px to ${askToggle.afterSome}px on Some and ${askToggle.afterEveryone}px on Everyone, with the learned cap at "${document.documentElement.style.getPropertyValue("--popup-max-height")}"`,
+          ]),
+    ],
   },
   "off-pull-request": {
     pullRequest: null,
@@ -344,9 +412,21 @@ const pageScrollProblems = (page: Element): string[] => [
     : []),
 ];
 
+const widestIn = (area: Element) =>
+  [...area.querySelectorAll("*")].reduce<Element>(
+    (widest, element) =>
+      element.getBoundingClientRect().right > widest.getBoundingClientRect().right ? element : widest,
+    area,
+  );
+
 const scrollAreaProblems = (scrollAreas: Element[]): string[] => {
   const overflowing = scrollAreas.filter(overflows);
+  const sideways = scrollAreas.filter((area) => area.scrollWidth > area.clientWidth + 1);
   return [
+    ...sideways.map(
+      (area) =>
+        `${describe(area)} scrolls sideways by ${area.scrollWidth - area.clientWidth}px, widest: ${describe(widestIn(area))}`,
+    ),
     ...(scrollAreas.length > 1
       ? [`${scrollAreas.length} scroll areas: ${scrollAreas.map(describe).join(", ")}`]
       : []),
@@ -441,6 +521,18 @@ const measureLayout = (view: string, expectsFooterButton: boolean): LayoutReport
   };
 };
 
+const viewProblems = (view: View): string[] => {
+  const scrolling = [...document.querySelectorAll(".popup *")].filter(
+    (element) => scrollsVertically(element) && overflows(element),
+  );
+  return [
+    ...(view.fitsWithoutScrolling === true && scrolling.length > 0
+      ? [`${scrolling.map(describe).join(", ")} scrolls, and this view must fit without any`]
+      : []),
+    ...(view.verify?.() ?? []),
+  ];
+};
+
 const publish = (report: unknown) => {
   const result = document.createElement("script");
   result.type = "application/json";
@@ -470,7 +562,8 @@ const run = async (root: HTMLElement, name: string, view: View) => {
     await view.play();
     await settle();
   }
-  publish(measureLayout(name, view.footerButton === true));
+  const report = measureLayout(name, view.footerButton === true);
+  publish({ ...report, problems: [...report.problems, ...viewProblems(view)] });
 };
 
 const root = document.getElementById("root");

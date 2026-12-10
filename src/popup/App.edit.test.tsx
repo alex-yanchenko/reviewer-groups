@@ -29,6 +29,20 @@ const openEditor = async (groupName: string) => {
 };
 
 describe("App editing a group", () => {
+  it("keeps More options open when Ask goes to Some and back to Everyone", async () => {
+    renderApp({ groups: [payments, docs] });
+    await openEditor("Payments");
+    const moreOptions = screen.getByText("More options").closest("details");
+
+    fireEvent.click(screen.getByText("More options"));
+    const openedByClick = moreOptions?.open;
+    fireEvent.click(screen.getByRole("radio", { name: "Some" }));
+    const afterSome = moreOptions?.open;
+    fireEvent.click(screen.getByRole("radio", { name: "Everyone" }));
+
+    expect([openedByClick, afterSome, moreOptions?.open]).toEqual([true, true, true]);
+  });
+
   it("edits the name, the members as chips and the options in its own view, and saves", async () => {
     const { save } = renderApp({
       groups: [payments, docs],

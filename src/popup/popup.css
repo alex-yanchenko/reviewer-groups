@@ -149,6 +149,10 @@ body {
   color: var(--muted);
 }
 
+.updating:empty {
+  margin-inline-start: -8px;
+}
+
 .icon-button {
   appearance: none;
   width: 26px;

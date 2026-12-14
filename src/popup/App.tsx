@@ -335,7 +335,7 @@ export function App(props: AppProps) {
     groups: groups.filter((group) => ticks.groups.includes(group.id)),
     people: ticks.people,
   };
-  const plan = planSelection(selection, reviews ?? NO_REVIEWS);
+  const plan = planSelection(selection, refresh === "idle" ? (reviews ?? NO_REVIEWS) : NO_REVIEWS);
   const clearTicks = () => changeTicks((current) => ({ ...current, ...NO_TICKED }));
   const untickSent = (sent: Selection) =>
     changeTicks((current) => ({

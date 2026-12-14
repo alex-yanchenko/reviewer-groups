@@ -19,11 +19,9 @@ export function Header({
           {shortPullRequest(pullRequest)}
         </span>
       )}
-      {updating && (
-        <span className="updating" aria-live="polite">
-          Updating…
-        </span>
-      )}
+      <span className="updating" aria-live="polite">
+        {updating ? "Updating…" : ""}
+      </span>
       <button
         type="button"
         className="icon-button"

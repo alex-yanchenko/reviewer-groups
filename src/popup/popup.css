@@ -9,7 +9,13 @@
   --accent-text: #ffffff;
   --accent-ink: #1a7f37;
   --danger: #d1242f;
-  --problem-bg: #d1242f;
+  --strip-bg: var(--text);
+  --strip-text: var(--bg);
+  --strip-border: transparent;
+  --strip-action: var(--bg);
+  --strip-problem-bg: #d1242f;
+  --strip-problem-text: #ffffff;
+  --strip-problem-border: transparent;
   --focus: #0969da;
   --hover: #eff2f5;
   --ticked: #dafbe1;
@@ -30,7 +36,13 @@
     --accent-hover: #1f7a31;
     --accent-ink: #3fb950;
     --danger: #f85149;
-    --problem-bg: #c93c37;
+    --strip-bg: var(--surface);
+    --strip-text: var(--text);
+    --strip-border: var(--border);
+    --strip-action: var(--focus);
+    --strip-problem-bg: #392429;
+    --strip-problem-text: var(--text);
+    --strip-problem-border: #703132;
     --focus: #4493f8;
     --hover: #1c232c;
     --ticked: #11271a;
@@ -685,14 +697,16 @@ summary:focus-visible {
   margin: 0 10px 8px;
   padding: 8px 12px;
   border-radius: 8px;
-  background: var(--text);
-  color: var(--bg);
+  border: 1px solid var(--strip-border);
+  background: var(--strip-bg);
+  color: var(--strip-text);
   box-shadow: 0 8px 24px rgba(1, 4, 9, 0.3);
 }
 
 .strip-problem {
-  background: var(--problem-bg);
-  color: #ffffff;
+  border-color: var(--strip-problem-border);
+  background: var(--strip-problem-bg);
+  color: var(--strip-problem-text);
 }
 
 .strip-text {
@@ -733,7 +747,7 @@ summary:focus-visible {
   padding: 0;
   border: 0;
   background: none;
-  color: inherit;
+  color: var(--strip-action);
   font: inherit;
   font-weight: 600;
   text-decoration: underline;
@@ -1014,9 +1028,39 @@ summary:focus-visible {
   flex: none;
 }
 
-.option-row input[type="text"] {
-  flex: 1;
-  min-width: 0;
+.option-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.option-field .chips {
+  padding: 0;
+}
+
+.chip-pattern {
+  padding-left: 9px;
+}
+
+.option-field .hint {
+  white-space: normal;
+  color: var(--danger);
+}
+
+.found-patterns {
+  margin: 0;
+}
+
+.found-patterns .found-person {
+  overflow-wrap: anywhere;
+}
+
+.found-active,
+.found-active:hover {
+  background: var(--hover);
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
 }
 
 .ask-count {

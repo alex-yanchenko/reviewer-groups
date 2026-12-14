@@ -1,13 +1,13 @@
 import { useId, useState } from "react";
+import { RepositoryField } from "./RepositoryField";
 
 const SOME_PICKS = "Some asks that many, picking the members with the fewest open review requests.";
-
-const REPOSITORY_FORMS = "Repositories, such as owner/repo or owner/*, comma separated.";
 
 export function MoreOptions({
   asksSome,
   ask,
   repos,
+  repositoryChoices,
   initiallyOpen,
   onAsksSome,
   onAsk,
@@ -16,6 +16,7 @@ export function MoreOptions({
   asksSome: boolean;
   ask: string;
   repos: string;
+  repositoryChoices: readonly string[];
   initiallyOpen: boolean;
   onAsksSome: (asksSome: boolean) => void;
   onAsk: (ask: string) => void;
@@ -50,16 +51,7 @@ export function MoreOptions({
           onChange={(event) => onAsk(event.target.value)}
         />
       </div>
-      <label className="option-row" title={REPOSITORY_FORMS}>
-        <span className="field-label">Show first on</span>
-        <input
-          type="text"
-          value={repos}
-          placeholder="owner/repo, owner/*"
-          aria-description={REPOSITORY_FORMS}
-          onChange={(event) => onRepos(event.target.value)}
-        />
-      </label>
+      <RepositoryField repos={repos} choices={repositoryChoices} onRepos={onRepos} />
     </details>
   );
 }

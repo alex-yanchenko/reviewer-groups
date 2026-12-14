@@ -21,6 +21,8 @@ import { MessageStrip } from "./MessageStrip";
 import type { OpenRequestCounter } from "./openRequestCounter";
 import { PeopleList } from "./PeopleTab";
 import type { PullRequestMemory, Ticks } from "./pullRequestMemory";
+import type { RecentRepositoriesStore } from "./recentRepositories";
+import { repositoryChoices } from "./repositoryChoices";
 import { withRepositoryLink } from "./RepositoryListEditor";
 import { describeSelection, planSelection, type Selection } from "./requestPlan";
 import type { RotationStore } from "./rotation";
@@ -35,6 +37,7 @@ import { usePullRequestTicks } from "./usePullRequestTicks";
 import { useRememberedTab } from "./useRememberedTab";
 import { useRepoOrder, type RepoOrderStore } from "./useRepoOrder";
 import { REMOVE_BUSY, useRequests } from "./useRequests";
+import { useRecentRepositories } from "./useRecentRepositories";
 import { useReviewerList, type Reviewers } from "./useReviewerList";
 import {
   useSavedState,
@@ -53,6 +56,7 @@ export interface AppProps {
   repoOrders: RepoOrderStore;
   memory: PullRequestMemory;
   lastTab: TabStore;
+  recentRepositories: RecentRepositoriesStore;
   requestReview: (members: string[], reRequest: string[]) => Promise<RequestReviewReply>;
   listReviewers: (query: string) => Promise<ListReviewersReply>;
   openRequests: OpenRequestCounter;
@@ -150,6 +154,7 @@ export function App(props: AppProps) {
   const groupsView = useGroupsView();
   const repository = repositoryOf(pullRequest);
   const repoOrder = useRepoOrder(props.repoOrders, repository);
+  const recentRepositories = useRecentRepositories(props.recentRepositories, repository);
   const { updateDirectory } = saved;
   const rememberFound = useCallback(
     (found: ReviewerCandidate[]) => updateDirectory((current) => rememberPeople(current, found)),
@@ -234,6 +239,13 @@ export function App(props: AppProps) {
           directory={saved.directory}
           found={editorSuggestions(reviewers, found, search, pullRequest)}
           search={search}
+          repositoryChoices={repositoryChoices({
+            repository,
+            recent: recentRepositories,
+            otherGroupPatterns: groups
+              .filter((group) => group.id !== editor.editing?.groupId)
+              .flatMap((group) => group.repos ?? []),
+          })}
           onSearch={setSearch}
           actions={{
             onChange: (editing) => saved.updateDraft({ editing }),

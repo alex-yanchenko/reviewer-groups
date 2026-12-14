@@ -157,6 +157,19 @@ const ordinaryNewGroup: Draft = {
   },
 };
 
+const newGroupWithRepositories: Draft = {
+  editing: {
+    groupId: null,
+    name: "",
+    members: ["maya-kowalski", "sofia-lindqvist", "northwind/payments-platform"],
+    ask: "",
+    repos: "northwind/search-service, acme/billing",
+    fromTicks: false,
+  },
+};
+
+const SUGGESTIONS = '[aria-label="Repository suggestions"]';
+
 const moreOptions = () => waitForElement<HTMLDetailsElement>(".more-options");
 
 const openMoreOptions = async () => {
@@ -277,6 +290,26 @@ const views: Record<string, View> = {
     fitsWithoutScrolling: true,
     ready: () => waitForInput("Add people"),
     play: openMoreOptions,
+  },
+  "editor-repository-suggestions-open": {
+    ...onPullRequest,
+    stored: stored(manyGroups),
+    tab: "groups",
+    ticks: NO_TICKS,
+    draft: newGroupWithRepositories,
+    ready: () => waitForInput("Add people"),
+    play: async () => {
+      await openMoreOptions();
+      const field = await waitForElement<HTMLInputElement>(".option-field input");
+      field.focus();
+      field.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+      await waitForElement(`${SUGGESTIONS} li:nth-child(4)`);
+    },
+    verify: () => [
+      ...(document.querySelector(`.scroll.editor ${SUGGESTIONS}`) === null
+        ? ["the repository suggestion list is not open inside the editor's scroll area"]
+        : []),
+    ],
   },
   "editor-ask-some-then-everyone": {
     ...onPullRequest,

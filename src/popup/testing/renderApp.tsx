@@ -17,6 +17,7 @@ import { EMPTY_DRAFT, type Draft } from "../draft";
 import type { PopupTab, TabStore } from "../lastTab";
 import { OpenRequestCounter } from "../openRequestCounter";
 import { pullRequestMemory } from "../pullRequestMemory";
+import type { RecentRepositoriesStore } from "../recentRepositories";
 import { createPopupQueryClient } from "../queryClient";
 import type { RepoOrderStore } from "../useRepoOrder";
 import type { AskedBefore, RotationStore } from "../rotation";
@@ -151,6 +152,7 @@ export interface RenderOptions {
   repoOrders?: Record<string, string[]>;
   loadRepoOrder?: RepoOrderStore["load"];
   lastTab?: PopupTab | Promise<PopupTab>;
+  recentRepositories?: string[];
 }
 
 const removingEveryone = (members: string[]): Promise<RemoveReviewersReply> =>
@@ -195,7 +197,12 @@ export const renderApp = ({
   repoOrders = {},
   loadRepoOrder,
   lastTab = "groups",
+  recentRepositories = [],
 }: RenderOptions = {}) => {
+  const recentStore = {
+    load: vi.fn<RecentRepositoriesStore["load"]>().mockResolvedValue(recentRepositories),
+    record: vi.fn<RecentRepositoriesStore["record"]>().mockResolvedValue(recentRepositories),
+  } satisfies RecentRepositoriesStore;
   const openOptions = vi.fn<() => void>();
   const recordAsked = vi.fn<RotationStore["record"]>().mockResolvedValue(lastAskedBefore);
   const restoreAsked = vi.fn<RotationStore["restore"]>().mockResolvedValue(undefined);
@@ -261,6 +268,7 @@ export const renderApp = ({
         repoOrders={repoOrderStore}
         memory={pullRequestMemory(session)}
         lastTab={tabStore}
+        recentRepositories={recentStore}
         requestReview={countedRequest}
         listReviewers={listReviewers}
         openRequests={openRequests}
@@ -279,6 +287,7 @@ export const renderApp = ({
     saveDirectory: directoryStore.save,
     saveRepoOrder: repoOrderStore.save,
     saveLastTab: tabStore.save,
+    recordRepository: recentStore.record,
     listReviewers,
     requestReview,
     removeReviewers,

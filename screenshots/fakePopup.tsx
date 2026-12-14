@@ -112,6 +112,15 @@ const memoryArea = (initial: Record<string, unknown>): StorageArea => {
   };
 };
 
+const RECENT_REPOSITORIES = [
+  "northwind/storefront",
+  "northwind/search-service",
+  "acme/billing",
+  "acme/ledger-api",
+  "northwind/mobile-app",
+  "acme/checkout",
+];
+
 const never = <Value,>() => new Promise<Value>(() => undefined);
 
 export type StoredState = StoredGroups | "loading" | "unloadable";
@@ -202,6 +211,10 @@ export function FakePopup(props: FakePopupProps) {
         }}
         memory={pullRequestMemory(memoryArea(remembered))}
         lastTab={{ load: () => Promise.resolve(tab), save: () => Promise.resolve() }}
+        recentRepositories={{
+          load: () => Promise.resolve(RECENT_REPOSITORIES),
+          record: () => Promise.resolve(RECENT_REPOSITORIES),
+        }}
         requestReview={props.requestReview ?? nothingSent}
         listReviewers={listReviewersOf(people, props.listError)}
         lookUpGroup={lookUpGroupOf(people)}

@@ -23,7 +23,15 @@ import { createPopupQueryClient } from "../../popup/queryClient";
 import { rotationStore } from "../../popup/rotation";
 import { lastAskedItem } from "../../popup/storedItems";
 import "../../popup/popup.css";
-import { directoryStore, draftStore, groupStore, repoOrderStore, sessionArea, tabStore } from "./stores";
+import {
+  directoryStore,
+  draftStore,
+  groupStore,
+  recentRepositoriesStore,
+  repoOrderStore,
+  sessionArea,
+  tabStore,
+} from "./stores";
 
 const NO_TAB = { ok: false, error: "No active tab." } as const;
 
@@ -65,6 +73,7 @@ const mount = async () => {
           popupTab === null ? Promise.resolve(null) : readLastRequestInTab(popupTab, open),
         )}
         lastTab={tabStore}
+        recentRepositories={recentRepositoriesStore}
         newId={() => crypto.randomUUID()}
         pullRequest={pullRequest}
         requestReview={requestReview}

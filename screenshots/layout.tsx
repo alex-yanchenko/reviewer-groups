@@ -168,6 +168,15 @@ const newGroupWithRepositories: Draft = {
   },
 };
 
+const storefrontCheckout = group(
+  "storefront-checkout",
+  "Storefront checkout",
+  ["river-chen", "priya-nair", "sam-okafor", "maya-kowalski"],
+  { repos: [] },
+);
+
+const ownersEditorDraft: Draft = { editing: editOf(storefrontCheckout) };
+
 const SUGGESTIONS = '[aria-label="Repository suggestions"]';
 
 const moreOptions = () => waitForElement<HTMLDetailsElement>(".more-options");
@@ -210,10 +219,12 @@ interface View {
   ticks: Ticks;
   draft: Draft;
   outcome?: KeptOutcome;
+  recentRepositories?: string[];
   listError?: string;
   footerButton?: true;
   sendsForever?: true;
   fitsWithoutScrolling?: true;
+  fitsWithoutScrollingAtCaps?: readonly number[];
   verify?: () => string[];
   ready: () => Promise<unknown>;
   play?: () => Promise<unknown>;
@@ -306,9 +317,37 @@ const views: Record<string, View> = {
       await waitForElement(`${SUGGESTIONS} li:nth-child(4)`);
     },
     verify: () => [
-      ...(document.querySelector(`.scroll.editor ${SUGGESTIONS}`) === null
-        ? ["the repository suggestion list is not open inside the editor's scroll area"]
-        : []),
+      ...(document.querySelector(SUGGESTIONS) === null ? ["the repository suggestion list is not open"] : []),
+      ...(document.querySelector(`.scroll ${SUGGESTIONS}`) === null
+        ? []
+        : ["the repository suggestion list is inside the editor's scroll area"]),
+    ],
+  },
+  "editor-four-members-with-suggestions-open-after-a-request": {
+    ...onPullRequest,
+    stored: stored([storefrontCheckout]),
+    tab: "groups",
+    ticks: NO_TICKS,
+    draft: ownersEditorDraft,
+    outcome: heavyOutcome,
+    recentRepositories: [],
+    fitsWithoutScrollingAtCaps: [600, 480, 400],
+    ready: () => waitForInput("Add people"),
+    play: async () => {
+      await openMoreOptions();
+      const field = await waitForElement<HTMLInputElement>(".option-field input");
+      field.focus();
+      field.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+      await waitForElement(`${SUGGESTIONS} li:nth-child(2)`);
+    },
+    verify: () => [
+      ...(document.querySelectorAll(`${SUGGESTIONS} li`).length === 2
+        ? []
+        : ["the repository suggestions do not list exactly 2 items"]),
+      ...(document.querySelector(`.popup ${SUGGESTIONS}`) === null
+        ? []
+        : ["the repository suggestion list is inside the popup's flow"]),
+      ...(document.querySelector(".popup .strip") === null ? [] : ["the message strip shows while editing"]),
     ],
   },
   "editor-ask-some-then-everyone": {
@@ -590,8 +629,11 @@ const viewProblems = (view: View): string[] => {
   const scrolling = [...document.querySelectorAll(".popup *")].filter(
     (element) => scrollsVertically(element) && overflows(element),
   );
+  const cap = Math.round(CHROME_POPUP_LIMIT_PX / zoomOfThisRender());
+  const mustFit =
+    view.fitsWithoutScrolling === true || view.fitsWithoutScrollingAtCaps?.includes(cap) === true;
   return [
-    ...(view.fitsWithoutScrolling === true && scrolling.length > 0
+    ...(mustFit && scrolling.length > 0
       ? [`${scrolling.map(describe).join(", ")} scrolls, and this view must fit without any`]
       : []),
     ...(view.verify?.() ?? []),
@@ -622,6 +664,7 @@ const run = async (root: HTMLElement, name: string, view: View) => {
       ticks={view.ticks}
       draft={view.draft}
       {...(view.outcome === undefined ? {} : { outcome: view.outcome })}
+      {...(view.recentRepositories === undefined ? {} : { recentRepositories: view.recentRepositories })}
       {...(view.listError === undefined ? {} : { listError: view.listError })}
       {...(view.sendsForever === true ? { requestReview: () => new Promise<never>(() => undefined) } : {})}
     />,

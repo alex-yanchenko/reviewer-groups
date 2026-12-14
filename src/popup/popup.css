@@ -1061,7 +1061,13 @@ summary:focus-visible {
 }
 
 .found-patterns {
+  z-index: 10;
   margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  list-style: none;
+  background: var(--bg);
+  box-shadow: 0 8px 24px rgba(1, 4, 9, 0.2);
 }
 
 .found-patterns .found-person {

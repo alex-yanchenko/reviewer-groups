@@ -82,6 +82,50 @@ body.social .popup {
   max-height: 560px;
 }
 
+html:has(body.marquee),
+body.marquee {
+  width: 1400px;
+  height: 560px;
+}
+
+body.marquee {
+  background:
+    radial-gradient(circle at 12% 18%, rgba(255, 255, 255, 0.14) 0, transparent 40%),
+    linear-gradient(135deg, #1f883d, #116329);
+}
+
+body.marquee .stage {
+  height: 560px;
+  gap: 96px;
+  padding: 0 110px;
+}
+
+body.marquee .pitch {
+  width: 560px;
+  color: #ffffff;
+}
+
+body.marquee .pitch h1 {
+  margin: 28px 0 18px;
+  font-size: 64px;
+}
+
+body.marquee .pitch p {
+  font-size: 24px;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+body.marquee .window {
+  zoom: 1;
+  max-height: 500px;
+  border-color: rgba(255, 255, 255, 0.3);
+  box-shadow: 0 30px 60px rgba(0, 0, 0, 0.3);
+}
+
+body.marquee .popup {
+  max-height: 500px;
+}
+
 body.promo,
 body.promo html {
   width: 440px;

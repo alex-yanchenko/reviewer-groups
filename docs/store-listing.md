@@ -34,6 +34,8 @@ Tick several groups, or people on the People tab, and request everyone once. The
 
 **Small promo tile** (440×280): `docs/screenshots/promo.png`
 
+**Marquee promo tile** (1400×560): `docs/screenshots/marquee.png`
+
 **Store icon** (128×128): `public/icons/icon-128.png`
 
 ## Privacy practices

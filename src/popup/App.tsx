@@ -254,7 +254,6 @@ export function App(props: AppProps) {
             onDelete: () => editor.editedGroup !== undefined && editor.deleteGroup(editor.editedGroup),
           }}
         />
-        {strip}
       </main>
     );
   }

@@ -1,7 +1,51 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+} from "react";
+import { createPortal } from "react-dom";
 import { repoPatternSchema } from "../groups/repoPatterns";
 import { CloseIcon } from "./icons";
 import { repositoryEntries, suggestionsFor } from "./repositoryChoices";
+
+const GAP_PX = 2;
+
+const FIXED_AND_HIDDEN_UNTIL_PLACED: CSSProperties = { position: "fixed", visibility: "hidden" };
+
+const placeBelowOrAbove = (input: HTMLElement, list: HTMLElement) => {
+  const rect = input.getBoundingClientRect();
+  const fitsBelow = rect.bottom + GAP_PX + list.offsetHeight <= window.innerHeight;
+  const top = fitsBelow ? rect.bottom + GAP_PX : Math.max(0, rect.top - GAP_PX - list.offsetHeight);
+  list.style.top = `${top}px`;
+  list.style.left = `${rect.left}px`;
+  list.style.width = `${rect.width}px`;
+  list.style.visibility = "visible";
+};
+
+const closeWhenInputMoves = (input: HTMLElement, close: () => void): (() => void) => {
+  const placedAt = input.getBoundingClientRect().top;
+  const placedWidth = window.innerWidth;
+  const placedHeight = window.innerHeight;
+  const onScroll = (event: Event) => {
+    const scrolled = event.target;
+    const moved = input.getBoundingClientRect().top !== placedAt;
+    if (moved && scrolled instanceof Node && scrolled.contains(input)) close();
+  };
+  const onResize = () => {
+    if (window.innerWidth !== placedWidth || window.innerHeight !== placedHeight) close();
+  };
+  window.addEventListener("scroll", onScroll, true);
+  window.addEventListener("resize", onResize);
+  return () => {
+    window.removeEventListener("scroll", onScroll, true);
+    window.removeEventListener("resize", onResize);
+  };
+};
 
 const REPOSITORY_FORMS = "Repositories, such as owner/repo or owner/*. Press Enter to add one.";
 
@@ -33,10 +77,21 @@ export function RepositoryField({
   const active = open && highlight < shown.length ? highlight : -1;
   const optionId = (index: number) => `${listId}-${index}`;
   const list = useRef<HTMLUListElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const closeList = useCallback(() => {
+    setDismissed(true);
+    setHighlight(-1);
+  }, []);
+
+  useLayoutEffect(() => {
+    if (open && input.current !== null && list.current !== null)
+      placeBelowOrAbove(input.current, list.current);
+  });
 
   useEffect(() => {
-    if (open) list.current?.scrollIntoView?.({ block: "nearest" });
-  }, [open]);
+    if (!open || input.current === null) return undefined;
+    return closeWhenInputMoves(input.current, closeList);
+  }, [open, closeList]);
 
   const type = (text: string) => {
     setTyped(text);
@@ -132,6 +187,7 @@ export function RepositoryField({
         aria-activedescendant={active === -1 ? undefined : optionId(active)}
         aria-description={REPOSITORY_FORMS}
         autoComplete="off"
+        ref={input}
         value={typed}
         placeholder="owner/repo, owner/*"
         onChange={(event) => type(event.target.value)}
@@ -143,29 +199,32 @@ export function RepositoryField({
         onKeyDown={onKeyDown}
       />
       {problem && <p className="hint">{problem}</p>}
-      {open && (
-        <ul
-          ref={list}
-          className="found found-patterns"
-          role="listbox"
-          id={listId}
-          aria-label="Repository suggestions"
-        >
-          {shown.map((suggestion, index) => (
-            <li
-              key={suggestion.toLowerCase()}
-              id={optionId(index)}
-              role="option"
-              aria-selected={index === active}
-              className={index === active ? "found-person found-active" : "found-person"}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => add(suggestion)}
-            >
-              {suggestion}
-            </li>
-          ))}
-        </ul>
-      )}
+      {open &&
+        createPortal(
+          <ul
+            ref={list}
+            className="found found-patterns"
+            role="listbox"
+            id={listId}
+            aria-label="Repository suggestions"
+            style={FIXED_AND_HIDDEN_UNTIL_PLACED}
+          >
+            {shown.map((suggestion, index) => (
+              <li
+                key={suggestion.toLowerCase()}
+                id={optionId(index)}
+                role="option"
+                aria-selected={index === active}
+                className={index === active ? "found-person found-active" : "found-person"}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => add(suggestion)}
+              >
+                {suggestion}
+              </li>
+            ))}
+          </ul>,
+          document.body,
+        )}
     </div>
   );
 }

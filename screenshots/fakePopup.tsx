@@ -133,6 +133,7 @@ export interface FakePopupProps {
   ticks: Ticks;
   draft: Draft;
   outcome?: KeptOutcome;
+  recentRepositories?: string[];
   listError?: string;
   openRequests?: Record<string, number>;
   requestReview?: () => Promise<RequestReviewReply>;
@@ -212,8 +213,8 @@ export function FakePopup(props: FakePopupProps) {
         memory={pullRequestMemory(memoryArea(remembered))}
         lastTab={{ load: () => Promise.resolve(tab), save: () => Promise.resolve() }}
         recentRepositories={{
-          load: () => Promise.resolve(RECENT_REPOSITORIES),
-          record: () => Promise.resolve(RECENT_REPOSITORIES),
+          load: () => Promise.resolve(props.recentRepositories ?? RECENT_REPOSITORIES),
+          record: () => Promise.resolve(props.recentRepositories ?? RECENT_REPOSITORIES),
         }}
         requestReview={props.requestReview ?? nothingSent}
         listReviewers={listReviewersOf(people, props.listError)}

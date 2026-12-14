@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 import type { ListReviewersReply, ReviewedPerson, ReviewerCandidate } from "../messages";
+import { reviewsFrom, type PullRequestReviews } from "./groupHints";
 
 export type Reviewers =
   | { state: "absent" }
@@ -61,17 +62,18 @@ export const useReviewerList = ({
 }) => {
   const queryClient = useQueryClient();
   const query = useSettledSearch(search);
-  const listed = useQuery({
-    queryKey: [REVIEWER_LIST, pullRequest, query],
-    queryFn: async ({ signal }): Promise<ReviewerListing> => {
-      const reply = await listReviewers(query);
+  const listingFor = (listed: string) => ({
+    queryKey: [REVIEWER_LIST, pullRequest, listed],
+    queryFn: async ({ signal }: { signal: AbortSignal }): Promise<ReviewerListing> => {
+      const reply = await listReviewers(listed);
       if (!reply.ok) throw new ReviewerListUnreadableError(reply.error);
       if (!signal.aborted) onFound(reply.candidates);
-      return { query, candidates: reply.candidates, reviewed: reply.reviewed };
+      return { query: listed, candidates: reply.candidates, reviewed: reply.reviewed };
     },
     enabled: pullRequest !== null && ready,
-    placeholderData: keepPreviousData,
   });
+  const listed = useQuery({ ...listingFor(query), placeholderData: keepPreviousData });
+  const onThePullRequest = useQuery(listingFor(""));
 
   const listing = listed.data ?? lastListing(queryClient, pullRequest);
   const reviewers: Reviewers =
@@ -80,11 +82,13 @@ export const useReviewerList = ({
       : listed.error !== null
         ? { state: "failed", error: listed.error.message }
         : { state: pullRequest ? "loading" : "absent" };
+  const reviews: PullRequestReviews | null =
+    onThePullRequest.data === undefined ? null : reviewsFrom(onThePullRequest.data);
 
   const readAgain = useCallback(
     () => void queryClient.invalidateQueries({ queryKey: [REVIEWER_LIST] }),
     [queryClient],
   );
 
-  return { reviewers, readAgain };
+  return { reviewers, reviews, readAgain };
 };

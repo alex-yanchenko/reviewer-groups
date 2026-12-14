@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { nobodyRequested } from "../messages";
 import type { GitHubPage } from "./githubPage";
 import { pageHandlers } from "./requestHandler";
 import { createFakeGitHub, mountPullRequestPage } from "./testing/fakeGitHub";
@@ -24,6 +25,7 @@ describe("handleExtensionMessage", () => {
         session: "popup-1",
         pullRequest: "acme/widgets#7",
         members: ["mona"],
+        reRequest: [],
       }),
     ).toEqual({
       ok: true,
@@ -35,8 +37,78 @@ describe("handleExtensionMessage", () => {
         unconfirmed: [],
         dropped: [],
         gone: [],
+        skippedReviewed: [],
       },
     });
+  });
+
+  it("re-requests only the reviewers the message names to re-request", async () => {
+    const reviewerRows = [
+      { login: "river-chen", tooltips: ["river-chen requested changes"] },
+      { login: "sam-okafor", tooltips: ["sam-okafor approved these changes"] },
+    ];
+    mountPullRequestPage(document, { reviewerRows });
+    const github = createFakeGitHub(
+      [
+        { id: 301, login: "river-chen" },
+        { id: 303, login: "sam-okafor" },
+      ],
+      { conversation: { reviewerRows } },
+    );
+
+    expect(
+      await handleExtensionMessage(github.page, {
+        type: "request-review",
+        session: "popup-1",
+        pullRequest: "acme/widgets#7",
+        members: ["river-chen", "sam-okafor"],
+        reRequest: ["river-chen"],
+      }),
+    ).toEqual({
+      ok: true,
+      outcome: {
+        added: ["river-chen"],
+        alreadyRequested: [],
+        unavailable: [],
+        notFound: [],
+        unconfirmed: [],
+        dropped: [],
+        gone: [],
+        skippedReviewed: [{ login: "sam-okafor", reviewState: "approved" }],
+      },
+    });
+  });
+
+  it("answers that nothing was sent when the Reviewers box shows a row it cannot read", async () => {
+    const reviewerRows = [{ login: "noor-haddad", tooltips: [] }];
+    mountPullRequestPage(document, { reviewerRows });
+    const github = createFakeGitHub([{ id: 305, login: "noor-haddad" }], { conversation: { reviewerRows } });
+
+    expect(
+      await handleExtensionMessage(github.page, {
+        type: "request-review",
+        session: "popup-1",
+        pullRequest: "acme/widgets#7",
+        members: ["noor-haddad"],
+        reRequest: [],
+      }),
+    ).toEqual({ ok: false, error: "Could not tell who already reviewed; nothing was sent." });
+    expect(github.posts).toEqual([]);
+  });
+
+  it("refuses a request-review message whose logins to re-request are not GitHub logins", async () => {
+    mountPullRequestPage(document);
+    const github = createFakeGitHub([{ id: 301, login: "river-chen" }]);
+
+    expect(
+      await handleExtensionMessage(github.page, {
+        type: "request-review",
+        session: "popup-1",
+        pullRequest: "acme/widgets#7",
+        members: ["river-chen"],
+        reRequest: ["not a login"],
+      }),
+    ).toEqual({ ok: false, error: "The request did not carry a valid member list." });
   });
 
   it("answers with the reason when the tab cannot take a request", async () => {
@@ -49,6 +121,7 @@ describe("handleExtensionMessage", () => {
         session: "popup-1",
         pullRequest: "acme/widgets#7",
         members: ["mona"],
+        reRequest: [],
       }),
     ).toEqual({ ok: false, error: "Sign in to GitHub in this tab to request reviews." });
   });
@@ -74,6 +147,7 @@ describe("handleExtensionMessage", () => {
         session: "popup-1",
         pullRequest: "acme/widgets#7",
         members: ["mona"],
+        reRequest: [],
       }),
     ).toEqual({ ok: false, error: "GitHub answered 422." });
   });
@@ -88,6 +162,7 @@ describe("handleExtensionMessage", () => {
         session: "popup-1",
         pullRequest: "acme/widgets#8",
         members: ["mona"],
+        reRequest: [],
       }),
     ).toEqual({
       ok: false,
@@ -105,6 +180,7 @@ describe("handleExtensionMessage", () => {
         type: "request-review",
         session: "popup-1",
         members: ["mona"],
+        reRequest: [],
       }),
     ).toEqual({ ok: false, error: "The request did not carry a valid member list." });
     expect(github.posts).toEqual([]);
@@ -118,6 +194,7 @@ describe("handleExtensionMessage", () => {
         type: "request-review",
         session: "popup-1",
         members: ["not a login"],
+        reRequest: [],
       }),
     ).toEqual({ ok: false, error: "The request did not carry a valid member list." });
     expect(github.fetch).not.toHaveBeenCalled();
@@ -162,6 +239,128 @@ describe("handleExtensionMessage", () => {
     expect(await handleExtensionMessage(github.page, { type: "list-reviewers", session: "popup-1" })).toEqual(
       { ok: false, error: "The request did not carry a valid search." },
     );
+  });
+});
+
+describe("handleExtensionMessage reading the last request", () => {
+  const requestFrom = (page: GitHubPage, members: string[], pullRequest = "acme/widgets#7") =>
+    handleExtensionMessage(page, {
+      type: "request-review",
+      session: "popup-1",
+      pullRequest,
+      members,
+      reRequest: [],
+    });
+
+  const readLastRequest = (page: GitHubPage, pullRequest: string) =>
+    handleExtensionMessage(page, { type: "read-last-request", session: "popup-2", pullRequest });
+
+  const NOW = 1_700_000_000_000;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("answers a later popup with the last request sent on a pull request, when it arrived, and its reply", async () => {
+    mountPullRequestPage(document);
+    const github = createFakeGitHub([
+      { id: 301, login: "river-chen" },
+      { id: 302, login: "priya-nair" },
+    ]);
+    await requestFrom(github.page, ["river-chen"]);
+    vi.setSystemTime(NOW + 5_000);
+    await requestFrom(github.page, ["priya-nair"]);
+
+    expect(await readLastRequest(github.page, "Acme/Widgets#7")).toEqual({
+      ok: true,
+      lastRequest: {
+        members: ["priya-nair"],
+        receivedAt: NOW + 5_000,
+        reply: { ok: true, outcome: { ...nobodyRequested(), added: ["priya-nair"] } },
+      },
+    });
+  });
+
+  it("keeps a refused request's reason as its reply", async () => {
+    mountPullRequestPage(document);
+    const github = createFakeGitHub([{ id: 301, login: "river-chen" }], { postStatus: 422 });
+    await requestFrom(github.page, ["river-chen"]);
+
+    expect(await readLastRequest(github.page, "acme/widgets#7")).toEqual({
+      ok: true,
+      lastRequest: {
+        members: ["river-chen"],
+        receivedAt: NOW,
+        reply: { ok: false, error: "GitHub answered 422." },
+      },
+    });
+  });
+
+  it("answers that no request was sent on a pull request this page has not written to", async () => {
+    mountPullRequestPage(document);
+    const github = createFakeGitHub([{ id: 301, login: "river-chen" }]);
+    await requestFrom(github.page, ["river-chen"]);
+
+    expect(await readLastRequest(github.page, "acme/widgets#8")).toEqual({ ok: true, lastRequest: null });
+  });
+
+  it("answers that a request still running has no reply yet", async () => {
+    mountPullRequestPage(document);
+    const github = createFakeGitHub([{ id: 301, login: "river-chen" }]);
+    const running = requestFrom(github.page, ["river-chen"]);
+
+    const answer = await readLastRequest(github.page, "acme/widgets#7");
+    await running;
+
+    expect(answer).toEqual({
+      ok: true,
+      lastRequest: { members: ["river-chen"], receivedAt: NOW, reply: null },
+    });
+  });
+
+  it("keeps the first send's entry when a second request is refused while it is still running", async () => {
+    mountPullRequestPage(document);
+    const github = createFakeGitHub([
+      { id: 301, login: "river-chen" },
+      { id: 302, login: "priya-nair" },
+    ]);
+    const first = requestFrom(github.page, ["river-chen"]);
+    vi.setSystemTime(NOW + 5_000);
+
+    const refused = await requestFrom(github.page, ["priya-nair"]);
+    const whileRunning = await readLastRequest(github.page, "acme/widgets#7");
+    await first;
+    const afterwards = await readLastRequest(github.page, "acme/widgets#7");
+
+    expect(refused).toEqual({
+      ok: false,
+      error: "A review request is still running in this tab.",
+    });
+    expect(whileRunning).toEqual({
+      ok: true,
+      lastRequest: { members: ["river-chen"], receivedAt: NOW, reply: null },
+    });
+    expect(afterwards).toEqual({
+      ok: true,
+      lastRequest: {
+        members: ["river-chen"],
+        receivedAt: NOW,
+        reply: { ok: true, outcome: { ...nobodyRequested(), added: ["river-chen"] } },
+      },
+    });
+  });
+
+  it("refuses a read that names no pull request", async () => {
+    const github = createFakeGitHub([]);
+
+    expect(
+      await handleExtensionMessage(github.page, { type: "read-last-request", session: "popup-2" }),
+    ).toEqual({ ok: false, error: "The request did not name a pull request." });
   });
 });
 

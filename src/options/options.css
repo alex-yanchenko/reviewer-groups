@@ -18,3 +18,38 @@
   font-size: 15px;
   font-weight: 600;
 }
+
+.options .panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.options .panel p,
+.options .problem {
+  margin: 0;
+}
+
+.options .actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.options .field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-weight: 500;
+}
+
+.options .status {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+}

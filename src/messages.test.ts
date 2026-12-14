@@ -12,9 +12,31 @@ describe("describeOutcome", () => {
         unconfirmed: ["spacecat"],
         dropped: ["linus-qa"],
         gone: ["renamed-person"],
+        skippedReviewed: [],
       }),
     ).toBe(
       "Requested mona, hubot. Already requested: octocat. Not available to review: away-person. Not a reviewer option on this PR: stranger. No longer on GitHub: renamed-person. Remove them from your groups. GitHub did not confirm: spacecat. Check the pull request. GitHub also removed: linus-qa. Check the pull request.",
+    );
+  });
+
+  it("names who was skipped for having reviewed already, with how each reviewed", () => {
+    expect(
+      describeOutcome({
+        added: ["priya-nair"],
+        alreadyRequested: [],
+        unavailable: [],
+        notFound: [],
+        unconfirmed: [],
+        dropped: [],
+        gone: [],
+        skippedReviewed: [
+          { login: "river-chen", reviewState: "changesRequested" },
+          { login: "sam-okafor", reviewState: "approved" },
+          { login: "noor-haddad", reviewState: "commented" },
+        ],
+      }),
+    ).toBe(
+      "Requested priya-nair. Skipped who already reviewed: river-chen (changes requested), sam-okafor (approved), noor-haddad (commented).",
     );
   });
 
@@ -41,6 +63,7 @@ describe("describeOutcome", () => {
         unconfirmed: [],
         dropped: [],
         gone: [],
+        skippedReviewed: [],
       }),
     ).toBe("Nobody new to request. Already requested: octocat.");
   });

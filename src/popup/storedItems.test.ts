@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { loadDirectory, saveDirectory } from "./directory";
-import { loadDraft, saveDraft } from "./draft";
+import { EMPTY_DRAFT, loadDraft, saveDraft } from "./draft";
 import { loadLastAsked, recordAsked } from "./rotation";
 import { directoryItem, draftItem, lastAskedItem } from "./storedItems";
 
@@ -33,20 +33,18 @@ beforeEach(async () => {
 });
 
 describe("values stored by version 1.1.0", () => {
-  it("reads the session ticks, the remembered people and when each person was last asked", async () => {
-    expect(await loadDraft(draftItem)).toEqual(draftWrittenBy110);
+  it("reads the remembered people and when each person was last asked, and the session ticks as nothing being edited", async () => {
+    expect(await loadDraft(draftItem)).toEqual(EMPTY_DRAFT);
     expect(await loadDirectory(directoryItem)).toEqual(directoryWrittenBy110);
     expect(await loadLastAsked(lastAskedItem)).toEqual(lastAskedWrittenBy110);
   });
 
-  it("writes them back under the same keys and in the same shape, with nothing beside them", async () => {
-    await saveDraft(draftItem, { ...draftWrittenBy110, selection: ["ada-dev"] });
+  it("writes them back under the same keys, with nothing beside them", async () => {
+    await saveDraft(draftItem, EMPTY_DRAFT);
     await saveDirectory(directoryItem, { ...directoryWrittenBy110, gone: [] });
     await recordAsked(lastAskedItem, ["grace-ops"], 1_700_000_000_500);
 
-    expect(await fakeBrowser.storage.session.get(null)).toEqual({
-      draft: { ...draftWrittenBy110, selection: ["ada-dev"] },
-    });
+    expect(await fakeBrowser.storage.session.get(null)).toEqual({ draft: EMPTY_DRAFT });
     expect(await fakeBrowser.storage.local.get(null)).toEqual({
       directory: { ...directoryWrittenBy110, gone: [] },
       lastAsked: { "ada-dev": 1_700_000_000_000, "grace-ops": 1_700_000_000_500 },

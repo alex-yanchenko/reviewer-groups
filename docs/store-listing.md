@@ -14,16 +14,16 @@ Text and answers for the Chrome Web Store developer dashboard, kept here so ever
 
 **Description:**
 
-Request reviews on a GitHub pull request from several people at once.
+Request reviews on a GitHub pull request from saved groups of people.
 
-Open Reviewer Groups on any tab of a pull request and it lists everyone GitHub lets you request there, with avatars, teams, who is already requested, who already reviewed, and how many open review requests each of up to ten people on the pull request has, and each member of a group being asked. Tick the people you want and request them in one click. Search finds anyone who can review, not only GitHub's suggestions.
+Save the people you ask often as groups. On any tab of a pull request, click the toolbar icon, then a group's send button: that group is requested. Each group says what is new on the pull request, such as "2 reviewed" or "On it", so you see at a glance which groups still add someone.
 
-Save a set of people you ask often as a group. Next time it is two clicks: the toolbar icon, then the group.
+Tick several groups, or people on the People tab, and request everyone once. The People tab lists everyone GitHub lets you request there, with avatars, teams, who is already requested, who already reviewed, and how many open review requests each has. Search finds anyone who can review, not only GitHub's suggestions.
 
-- Re-request people who already reviewed in one click after a new push. The extension reports anyone GitHub did not confirm.
-- Link a group to repositories, and it is listed first on their pull requests.
+- People who already reviewed are never re-requested by accident: members of a ticked group who reviewed are skipped unless you tick a re-request box, approvers separately, and a person you tick by name on the People tab is re-requested, with the footer naming them first.
+- Groups linked to the pull request's repository sit in their own section, in an order you drag per repository.
 - Have a group ask only some of its members, picking those with the fewest open review requests.
-- Remove the people you just requested if you picked the wrong group.
+- After each request it says who was requested and who was skipped, with Remove for the people you just added.
 - Export your groups to a file and import them on another computer.
 - No token and no setup: it uses the GitHub session you are already signed in with.
 - It works only in the tab you click it on, and only after you click it. It has no standing access to any site.
@@ -42,7 +42,7 @@ Save a set of people you ask often as a group. Next time it is two clicks: the t
 
 **Permission justifications:**
 
-- `storage`: Saves the user's reviewer groups (names, GitHub logins, linked repositories and how many to ask) with chrome.storage.sync, the people ticked but not yet requested and recent open review request counts with chrome.storage.session, and the reviewers GitHub has listed (login, name, avatar address) and when each was last asked with chrome.storage.local, so groups can be built when no pull request is open and requests rotate between people.
+- `storage`: Saves the user's reviewer groups (names, GitHub logins, linked repositories, how many to ask, and their order on each repository) with chrome.storage.sync; the groups and people ticked on each pull request, the last request's outcome on each pull request and recent open review request counts with chrome.storage.session; and the reviewers GitHub has listed (login, name, avatar address), when each was last asked and the popup tab used last with chrome.storage.local, so groups can be built when no pull request is open and requests rotate between people.
 - `activeTab`: Gives the extension access to the GitHub pull request in the current tab only after the user clicks its icon, so it needs no standing access to github.com.
 - `scripting`: Runs the extension's own script in that tab to read GitHub's reviewer list and send the review request with the user's GitHub session.
 

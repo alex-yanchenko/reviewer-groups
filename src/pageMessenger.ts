@@ -9,6 +9,9 @@ import type {
   LOOK_UP_GROUP,
   LookUpGroupMessage,
   LookUpGroupReply,
+  READ_LAST_REQUEST,
+  ReadLastRequestMessage,
+  ReadLastRequestReply,
   REMOVE_REVIEWERS,
   RemoveReviewersMessage,
   RemoveReviewersReply,
@@ -23,6 +26,7 @@ export interface PageProtocol {
   [COUNT_OPEN_REQUESTS](message: CountOpenRequestsMessage): CountOpenRequestsReply;
   [LOOK_UP_GROUP](message: LookUpGroupMessage): LookUpGroupReply;
   [REMOVE_REVIEWERS](message: RemoveReviewersMessage): RemoveReviewersReply;
+  [READ_LAST_REQUEST](message: ReadLastRequestMessage): ReadLastRequestReply;
 }
 
 export const pageMessenger = defineExtensionMessaging<PageProtocol>();

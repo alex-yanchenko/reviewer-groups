@@ -10,6 +10,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { repoPatternSchema } from "../groups/repoPatterns";
+import { closesWhenThePopupMoves, placeBelowInsideItsScrollArea } from "./floatingPlacement";
 import { CloseIcon } from "./icons";
 import { repositoryEntries, suggestionsFor } from "./repositoryChoices";
 
@@ -17,34 +18,11 @@ const GAP_PX = 2;
 
 const FIXED_AND_HIDDEN_UNTIL_PLACED: CSSProperties = { position: "fixed", visibility: "hidden" };
 
-const placeBelowOrAbove = (input: HTMLElement, list: HTMLElement) => {
-  const rect = input.getBoundingClientRect();
-  const fitsBelow = rect.bottom + GAP_PX + list.offsetHeight <= window.innerHeight;
-  const top = fitsBelow ? rect.bottom + GAP_PX : Math.max(0, rect.top - GAP_PX - list.offsetHeight);
-  list.style.top = `${top}px`;
-  list.style.left = `${rect.left}px`;
-  list.style.width = `${rect.width}px`;
-  list.style.visibility = "visible";
-};
-
-const closeWhenInputMoves = (input: HTMLElement, close: () => void): (() => void) => {
-  const placedAt = input.getBoundingClientRect().top;
-  const placedWidth = window.innerWidth;
-  const placedHeight = window.innerHeight;
-  const onScroll = (event: Event) => {
-    const scrolled = event.target;
-    const moved = input.getBoundingClientRect().top !== placedAt;
-    if (moved && scrolled instanceof Node && scrolled.contains(input)) close();
-  };
-  const onResize = () => {
-    if (window.innerWidth !== placedWidth || window.innerHeight !== placedHeight) close();
-  };
-  window.addEventListener("scroll", onScroll, true);
-  window.addEventListener("resize", onResize);
-  return () => {
-    window.removeEventListener("scroll", onScroll, true);
-    window.removeEventListener("resize", onResize);
-  };
+const placeUnderTheInput = (input: HTMLElement, list: HTMLElement): (() => void) => {
+  const { left, width } = input.getBoundingClientRect();
+  list.style.left = `${left}px`;
+  list.style.width = `${width}px`;
+  return placeBelowInsideItsScrollArea(input, list, GAP_PX);
 };
 
 const REPOSITORY_FORMS = "Repositories, such as owner/repo or owner/*. Press Enter to add one.";
@@ -84,13 +62,13 @@ export function RepositoryField({
   }, []);
 
   useLayoutEffect(() => {
-    if (open && input.current !== null && list.current !== null)
-      placeBelowOrAbove(input.current, list.current);
+    if (!open || input.current === null || list.current === null) return undefined;
+    return placeUnderTheInput(input.current, list.current);
   });
 
   useEffect(() => {
     if (!open || input.current === null) return undefined;
-    return closeWhenInputMoves(input.current, closeList);
+    return closesWhenThePopupMoves(input.current, closeList);
   }, [open, closeList]);
 
   const type = (text: string) => {

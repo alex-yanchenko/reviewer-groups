@@ -10,7 +10,10 @@ import {
   type RenderOptions,
 } from "./testing/renderApp";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 const requestedFromPayments = async (options: RenderOptions = {}) => {
   const requestReview = vi.fn<AppProps["requestReview"]>().mockResolvedValue({
@@ -139,6 +142,44 @@ describe("the repository suggestions in the group editor", () => {
       highlightedIsTheOption: true,
       chips: ["northwind/storefront"],
     });
+  });
+
+  it("open below the field and grow the popup by the height they miss, so the footer moves below them", async () => {
+    const windowHeight = vi.spyOn(window, "innerHeight", "get").mockReturnValue(393);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(72);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains("popup")) return new DOMRect(0, 0, 360, 393);
+      if (this.classList.contains("scroll")) return new DOMRect(0, 40, 360, 293);
+      return new DOMRect(12, 300, 300, 30);
+    });
+
+    await openSuggestions();
+    const list = screen.getByRole("listbox", { name: "Repository suggestions" });
+    windowHeight.mockReturnValue(464);
+    window.dispatchEvent(new Event("resize"));
+
+    expect({
+      top: list.style.top,
+      popupMinHeight: document.querySelector<HTMLElement>(".popup")?.style.minHeight,
+      stillOpen: screen.queryAllByRole("listbox").length,
+    }).toEqual({ top: "332px", popupMinHeight: "464px", stillOpen: 1 });
+  });
+
+  it("open above the field when the popup cannot grow enough", async () => {
+    vi.spyOn(window, "innerHeight", "get").mockReturnValue(393);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(300);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains("popup")) return new DOMRect(0, 0, 360, 393);
+      if (this.classList.contains("scroll")) return new DOMRect(0, 40, 360, 293);
+      return new DOMRect(12, 300, 300, 30);
+    });
+
+    await openSuggestions();
+
+    expect({
+      top: screen.getByRole("listbox", { name: "Repository suggestions" }).style.top,
+      popupMinHeight: document.querySelector<HTMLElement>(".popup")?.style.minHeight,
+    }).toEqual({ top: "0px", popupMinHeight: "" });
   });
 
   it("close when the editor scrolls", async () => {

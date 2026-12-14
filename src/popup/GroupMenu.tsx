@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { createPortal } from "react-dom";
 import { ConfirmDelete } from "./ConfirmDelete";
 import { DotsIcon } from "./icons";
-import { popupMaxHeight } from "./popupHeight";
+import { placeBelowGrowingThePopup } from "./floatingPlacement";
 
 export interface GroupMenuActions {
   onEdit: () => void;
@@ -17,53 +17,9 @@ const GAP_PX = 4;
 
 const FIXED_AND_HIDDEN_UNTIL_PLACED: CSSProperties = { position: "fixed", visibility: "hidden" };
 
-interface Placement {
-  top: number;
-  popupMinHeight: number | null;
-}
-
-const topAbove = (rect: DOMRect, menuHeight: number) => Math.max(0, rect.top - GAP_PX - menuHeight);
-
-const placementBeside = (
-  rect: DOMRect,
-  menuHeight: number,
-  viewportHeight: number,
-  popupCap: number,
-): Placement => {
-  const bottomIfBelow = rect.bottom + GAP_PX + menuHeight;
-  if (bottomIfBelow <= viewportHeight) return { top: rect.bottom + GAP_PX, popupMinHeight: null };
-  if (bottomIfBelow <= popupCap) return { top: rect.bottom + GAP_PX, popupMinHeight: bottomIfBelow };
-  return { top: topAbove(rect, menuHeight), popupMinHeight: null };
-};
-
-const ROUNDING_PX = 1;
-
-const growPopupFor = (popup: HTMLElement, menu: HTMLElement, rect: DOMRect, menuBottom: number) => {
-  const minHeight = Math.ceil(menuBottom);
-  popup.style.minHeight = `${minHeight}px`;
-  const openAboveIfTheWindowStoppedShort = () => {
-    if (window.innerHeight + ROUNDING_PX >= minHeight) return;
-    popup.style.minHeight = "";
-    menu.style.top = `${topAbove(rect, menu.offsetHeight)}px`;
-    window.removeEventListener("resize", openAboveIfTheWindowStoppedShort);
-  };
-  window.addEventListener("resize", openAboveIfTheWindowStoppedShort);
-  return () => {
-    window.removeEventListener("resize", openAboveIfTheWindowStoppedShort);
-    popup.style.minHeight = "";
-  };
-};
-
 const placeBeside = (button: HTMLElement, menu: HTMLElement): (() => void) => {
-  const rect = button.getBoundingClientRect();
-  const popup = button.closest<HTMLElement>(".popup");
-  const popupCap = popup === null ? window.innerHeight : popupMaxHeight(popup);
-  const placement = placementBeside(rect, menu.offsetHeight, window.innerHeight, popupCap);
-  menu.style.top = `${placement.top}px`;
-  menu.style.right = `${Math.max(0, window.innerWidth - rect.right)}px`;
-  menu.style.visibility = "visible";
-  if (popup === null || placement.popupMinHeight === null) return () => undefined;
-  return growPopupFor(popup, menu, rect, placement.popupMinHeight);
+  menu.style.right = `${Math.max(0, window.innerWidth - button.getBoundingClientRect().right)}px`;
+  return placeBelowGrowingThePopup(button, menu, GAP_PX);
 };
 
 const enabledControls = (menu: HTMLElement | null): HTMLElement[] =>

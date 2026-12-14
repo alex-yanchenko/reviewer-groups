@@ -20,6 +20,9 @@ const HEADLESS_FLAGS = [
   "--disable-gpu",
   "--force-device-scale-factor=1",
   "--allow-file-access-from-files",
+  "--no-first-run",
+  "--no-default-browser-check",
+  "--disable-dev-shm-usage",
   ...(process.env.CHROME_FLAGS ?? "").split(" ").filter(Boolean),
 ];
 
@@ -60,12 +63,16 @@ class DevToolsCallError extends Error {
   }
 }
 
+const CHROME_START_TIMEOUT_MS = 60_000;
+
+const PORT_FILE_POLL_MS = 100;
+
 const devToolsPort = async (profile, chromeSaid) => {
-  for (let attempt = 0; attempt < 100; attempt += 1) {
+  for (let waited = 0; waited < CHROME_START_TIMEOUT_MS; waited += PORT_FILE_POLL_MS) {
     const written = await readFile(join(profile, "DevToolsActivePort"), "utf8").catch(() => "");
     const [port] = written.split("\n");
     if (port) return port;
-    await sleep(100);
+    await sleep(PORT_FILE_POLL_MS);
   }
   throw new ChromeDidNotStartError(chromeSaid());
 };

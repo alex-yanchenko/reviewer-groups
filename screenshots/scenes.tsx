@@ -168,7 +168,14 @@ const socialScene: Scene = {
   caption: "Request GitHub pull request reviews from saved groups. No token, no setup.",
 };
 
-const renderScene = async (root: HTMLElement, scene: Scene, layout: "store" | "social") => {
+const marqueeScene: Scene = {
+  ...pickScene,
+  title: "Reviewer Groups",
+  caption:
+    "Request GitHub reviews from saved groups in one click. Everyone is named once, and people who already reviewed are skipped.",
+};
+
+const renderScene = async (root: HTMLElement, scene: Scene, layout: "store" | "social" | "marquee") => {
   document.body.classList.add(layout);
   createRoot(root).render(
     <div className="stage">
@@ -203,4 +210,5 @@ const sceneName = location.hash.slice(1);
 const scene = scenes[sceneName];
 if (root !== null && sceneName === "promo") renderPromo(root);
 else if (root !== null && sceneName === "social") void renderScene(root, socialScene, "social");
+else if (root !== null && sceneName === "marquee") void renderScene(root, marqueeScene, "marquee");
 else if (root !== null && scene !== undefined) void renderScene(root, scene, "store");

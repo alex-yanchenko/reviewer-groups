@@ -38,7 +38,7 @@ import { useRememberedTab } from "./useRememberedTab";
 import { useRepoOrder, type RepoOrderStore } from "./useRepoOrder";
 import { REMOVE_BUSY, useRequests } from "./useRequests";
 import { useRecentRepositories } from "./useRecentRepositories";
-import { useReviewerList, type Reviewers } from "./useReviewerList";
+import { REFRESH_FAILED_NOTE, useReviewerList, type Reviewers } from "./useReviewerList";
 import {
   useSavedState,
   type DirectoryStore,
@@ -160,7 +160,7 @@ export function App(props: AppProps) {
     (found: ReviewerCandidate[]) => updateDirectory((current) => rememberPeople(current, found)),
     [updateDirectory],
   );
-  const { reviewers, reviews, readAgain } = useReviewerList({
+  const { reviewers, reviews, refresh, readAgain } = useReviewerList({
     listReviewers: props.listReviewers,
     pullRequest,
     search,
@@ -259,7 +259,9 @@ export function App(props: AppProps) {
     );
   }
 
-  const header = <Header pullRequest={pullRequest} onSettings={props.openOptions} />;
+  const header = (
+    <Header pullRequest={pullRequest} updating={refresh === "updating"} onSettings={props.openOptions} />
+  );
   const handlers = rowHandlers({
     reviews,
     directory: saved.directory,
@@ -333,7 +335,7 @@ export function App(props: AppProps) {
     groups: groups.filter((group) => ticks.groups.includes(group.id)),
     people: ticks.people,
   };
-  const plan = planSelection(selection, reviews ?? NO_REVIEWS);
+  const plan = planSelection(selection, refresh === "idle" ? (reviews ?? NO_REVIEWS) : NO_REVIEWS);
   const clearTicks = () => changeTicks((current) => ({ ...current, ...NO_TICKED }));
   const untickSent = (sent: Selection) =>
     changeTicks((current) => ({
@@ -341,9 +343,16 @@ export function App(props: AppProps) {
       groups: current.groups.filter((id) => !sent.groups.some((group) => group.id === id)),
       people: current.people.filter((login) => !isTicked(sent.people, login)),
     }));
-  const readProblem = reviewers.state === "failed" && (
+  const showingGroups = tab === "groups" && !firstRun;
+  const readProblemText =
+    reviewers.state === "failed"
+      ? reviewers.error
+      : showingGroups && refresh === "failed"
+        ? REFRESH_FAILED_NOTE
+        : "";
+  const readProblem = readProblemText !== "" && (
     <p className="problem" role="alert">
-      {reviewers.error}
+      {readProblemText}
     </p>
   );
   const people = (panel: TabPanel) => (
@@ -361,7 +370,6 @@ export function App(props: AppProps) {
       }
     />
   );
-  const showingGroups = tab === "groups" && !firstRun;
 
   return (
     <main className="popup">

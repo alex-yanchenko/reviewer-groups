@@ -42,7 +42,7 @@ Tick several groups, or people on the People tab, and request everyone once. The
 
 **Permission justifications:**
 
-- `storage`: Saves the user's reviewer groups (names, GitHub logins, linked repositories, how many to ask, and their order on each repository) with chrome.storage.sync; the groups and people ticked on each pull request, the last request's outcome on each pull request and recent open review request counts with chrome.storage.session; and the reviewers GitHub has listed (login, name, avatar address), when each was last asked and the popup tab used last with chrome.storage.local, so groups can be built when no pull request is open and requests rotate between people.
+- `storage`: Saves the user's reviewer groups (names, GitHub logins, linked repositories, how many to ask, and their order on each repository) with chrome.storage.sync; the groups and people ticked on each pull request, the last request's outcome on each pull request, recent open review request counts and the last reviewer list read for each pull request (logins, names, avatar addresses, review states) with chrome.storage.session; and the reviewers GitHub has listed (login, name, avatar address), when each was last asked and the popup tab used last with chrome.storage.local, so groups can be built when no pull request is open and requests rotate between people.
 - `activeTab`: Gives the extension access to the GitHub pull request in the current tab only after the user clicks its icon, so it needs no standing access to github.com.
 - `scripting`: Runs the extension's own script in that tab to read GitHub's reviewer list and send the review request with the user's GitHub session.
 

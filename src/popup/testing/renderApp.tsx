@@ -1,4 +1,4 @@
-import { QueryClientProvider } from "@tanstack/react-query";
+import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { vi } from "vitest";
 import type { Group } from "../../groups/group";
@@ -19,6 +19,7 @@ import { OpenRequestCounter } from "../openRequestCounter";
 import { pullRequestMemory } from "../pullRequestMemory";
 import type { RecentRepositoriesStore } from "../recentRepositories";
 import { createPopupQueryClient } from "../queryClient";
+import { reviewerListCache } from "../reviewerListCache";
 import type { RepoOrderStore } from "../useRepoOrder";
 import type { AskedBefore, RotationStore } from "../rotation";
 
@@ -153,6 +154,7 @@ export interface RenderOptions {
   loadRepoOrder?: RepoOrderStore["load"];
   lastTab?: PopupTab | Promise<PopupTab>;
   recentRepositories?: string[];
+  listing?: (query: string) => Promise<ListReviewersReply>;
 }
 
 const removingEveryone = (members: string[]): Promise<RemoveReviewersReply> =>
@@ -198,6 +200,7 @@ export const renderApp = ({
   loadRepoOrder,
   lastTab = "groups",
   recentRepositories = [],
+  listing,
 }: RenderOptions = {}) => {
   const recentStore = {
     load: vi.fn<RecentRepositoriesStore["load"]>().mockResolvedValue(recentRepositories),
@@ -254,13 +257,15 @@ export const renderApp = ({
   };
   const listReviewers = vi
     .fn<(query: string) => Promise<ListReviewersReply>>()
-    .mockImplementation((query) =>
-      Promise.resolve(
-        query === "" ? candidates : { ok: true, candidates: searches[query] ?? [], reviewed: [] },
-      ),
+    .mockImplementation(
+      listing ??
+        ((query) =>
+          Promise.resolve(
+            query === "" ? candidates : { ok: true, candidates: searches[query] ?? [], reviewed: [] },
+          )),
     );
   const view = render(
-    <QueryClientProvider client={queryClient}>
+    <PersistQueryClientProvider client={queryClient} persistOptions={reviewerListCache(session, "test")}>
       <App
         store={store}
         drafts={drafts}
@@ -279,7 +284,7 @@ export const renderApp = ({
         newId={() => "new-id"}
         pullRequest={pullRequest}
       />
-    </QueryClientProvider>,
+    </PersistQueryClientProvider>,
   );
   return {
     save,

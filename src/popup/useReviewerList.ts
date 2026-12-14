@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery, useQueryClient, type QueryClient } from "@t
 import { useCallback, useEffect, useState } from "react";
 import type { ListReviewersReply, ReviewedPerson, ReviewerCandidate } from "../messages";
 import { reviewsFrom, type PullRequestReviews } from "./groupHints";
+import { REVIEWER_LIST } from "./reviewerListCache";
 
 export type Reviewers =
   | { state: "absent" }
@@ -21,13 +22,20 @@ interface ReviewerListing {
   reviewed: ReviewedPerson[];
 }
 
-const REVIEWER_LIST = "reviewer-list";
+export const REFRESH_FAILED_NOTE = "Could not refresh; showing what GitHub said earlier";
+
+export type Refresh = "idle" | "updating" | "failed";
 
 const SEARCH_DEBOUNCE_MS = 250;
 
 class ReviewerListUnreadableError extends Error {
   override readonly name = "ReviewerListUnreadableError";
 }
+
+const problemWith = (error: Error | null, query: string, shown: ReviewerListing | undefined): string => {
+  if (error === null) return "";
+  return query === "" && shown !== undefined ? REFRESH_FAILED_NOTE : error.message;
+};
 
 const useSettledSearch = (search: string): string => {
   const [settled, setSettled] = useState(search.trim());
@@ -78,17 +86,26 @@ export const useReviewerList = ({
   const listing = listed.data ?? lastListing(queryClient, pullRequest);
   const reviewers: Reviewers =
     listing !== undefined
-      ? { state: "ready", ...listing, problem: listed.error?.message ?? "" }
+      ? { state: "ready", ...listing, problem: problemWith(listed.error, query, listed.data) }
       : listed.error !== null
         ? { state: "failed", error: listed.error.message }
         : { state: pullRequest ? "loading" : "absent" };
   const reviews: PullRequestReviews | null =
     onThePullRequest.data === undefined ? null : reviewsFrom(onThePullRequest.data);
 
+  const refresh: Refresh =
+    onThePullRequest.data === undefined
+      ? "idle"
+      : onThePullRequest.isFetching
+        ? "updating"
+        : onThePullRequest.isError
+          ? "failed"
+          : "idle";
+
   const readAgain = useCallback(
     () => void queryClient.invalidateQueries({ queryKey: [REVIEWER_LIST] }),
     [queryClient],
   );
 
-  return { reviewers, reviews, readAgain };
+  return { reviewers, reviews, refresh, readAgain };
 };

@@ -122,7 +122,8 @@ body {
 }
 
 .header-title {
-  flex: 1;
+  flex: 1 0 auto;
+  white-space: nowrap;
   margin: 0;
   font-size: 14px;
   font-weight: 600;
@@ -139,6 +140,17 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 150px;
+  min-width: 0;
+}
+
+.updating {
+  flex: none;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.updating:empty {
+  margin-inline-start: -8px;
 }
 
 .icon-button {

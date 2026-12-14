@@ -13,6 +13,9 @@ const isOnThePullRequest = (query: Query): boolean => {
   return name === REVIEWER_LIST && typeof pullRequest === "string" && search === "";
 };
 
+const readWithinMaxAge = (query: Query): boolean =>
+  Date.now() - query.state.dataUpdatedAt <= CACHE_MAX_AGE_MS;
+
 const sessionStorageOf = (area: StorageArea) => ({
   getItem: async (key: string): Promise<string | null> => {
     const stored = (await area.get(key))[key];
@@ -34,6 +37,7 @@ export const reviewerListCache = (
   buster: version,
   maxAge: CACHE_MAX_AGE_MS,
   dehydrateOptions: {
-    shouldDehydrateQuery: (query) => query.state.status === "success" && isOnThePullRequest(query),
+    shouldDehydrateQuery: (query) =>
+      query.state.status === "success" && isOnThePullRequest(query) && readWithinMaxAge(query),
   },
 });

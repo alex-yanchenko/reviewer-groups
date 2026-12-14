@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.3.0](https://github.com/alex-yanchenko/reviewer-groups/compare/v1.2.0...v1.3.0) (2026-12-14)
+
+
+### Features
+
+* **popup:** show the last known reviewer statuses at once and refresh them in the background ([#28](https://github.com/alex-yanchenko/reviewer-groups/issues/28)) ([3a75845](https://github.com/alex-yanchenko/reviewer-groups/commit/3a7584566d1571e53cc08299be45f88afb0447ae))
+
+
+### Bug Fixes
+
+* **popup:** fit the group editor without scrolling, with a floating repository dropdown and the message strip hidden while editing ([#31](https://github.com/alex-yanchenko/reviewer-groups/issues/31)) ([4dffc82](https://github.com/alex-yanchenko/reviewer-groups/commit/4dffc8210b929237a1984babbebfcff36219a272))
+
 ## [1.2.0](https://github.com/alex-yanchenko/reviewer-groups/compare/v1.1.0...v1.2.0) (2026-12-14)
 
 

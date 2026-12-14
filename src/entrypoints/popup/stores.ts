@@ -9,7 +9,12 @@ import type { DirectoryStore, DraftStore, WatchedGroupStore } from "../../popup/
 import { loadDirectory, saveDirectory } from "../../popup/directory";
 import { loadDraft, saveDraft } from "../../popup/draft";
 import { loadLastTab, saveLastTab, type TabStore } from "../../popup/lastTab";
-import { directoryItem, draftItem, lastTabItem } from "../../popup/storedItems";
+import {
+  loadRecentRepositories,
+  recordRepository,
+  type RecentRepositoriesStore,
+} from "../../popup/recentRepositories";
+import { directoryItem, draftItem, lastTabItem, recentRepositoriesItem } from "../../popup/storedItems";
 import type { RepoOrderStore } from "../../popup/useRepoOrder";
 
 export const syncArea: StorageArea = chrome.storage.sync;
@@ -42,6 +47,11 @@ export const draftStore: DraftStore = {
 export const directoryStore: DirectoryStore = {
   load: () => loadDirectory(directoryItem),
   save: (people) => saveDirectory(directoryItem, people),
+};
+
+export const recentRepositoriesStore: RecentRepositoriesStore = {
+  load: () => loadRecentRepositories(recentRepositoriesItem),
+  record: (repository) => recordRepository(recentRepositoriesItem, repository),
 };
 
 export const tabStore: TabStore = {

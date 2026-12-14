@@ -75,6 +75,7 @@ export function GroupEditor({
   directory,
   found,
   search,
+  repositoryChoices,
   onSearch,
   actions,
 }: {
@@ -83,6 +84,7 @@ export function GroupEditor({
   directory: Directory;
   found: ReviewerCandidate[];
   search: string;
+  repositoryChoices: readonly string[];
   onSearch: (search: string) => void;
   actions: EditorActions;
 }) {
@@ -147,6 +149,7 @@ export function GroupEditor({
           asksSome={asksSome}
           ask={edit.ask}
           repos={edit.repos}
+          repositoryChoices={repositoryChoices}
           initiallyOpen={edit.ask !== "" || edit.repos !== ""}
           onAsksSome={chooseAsksSome}
           onAsk={(ask) => change({ ask })}

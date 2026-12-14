@@ -1014,9 +1014,39 @@ summary:focus-visible {
   flex: none;
 }
 
-.option-row input[type="text"] {
-  flex: 1;
-  min-width: 0;
+.option-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.option-field .chips {
+  padding: 0;
+}
+
+.chip-pattern {
+  padding-left: 9px;
+}
+
+.option-field .hint {
+  white-space: normal;
+  color: var(--danger);
+}
+
+.found-patterns {
+  margin: 0;
+}
+
+.found-patterns .found-person {
+  overflow-wrap: anywhere;
+}
+
+.found-active,
+.found-active:hover {
+  background: var(--hover);
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
 }
 
 .ask-count {

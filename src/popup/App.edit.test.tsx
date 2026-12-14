@@ -17,6 +17,12 @@ afterEach(cleanup);
 
 const field = (name: string) => screen.getByRole<HTMLInputElement>("textbox", { name });
 
+const addPattern = (pattern: string) => {
+  const input = screen.getByRole<HTMLInputElement>("combobox", { name: "Show first on" });
+  fireEvent.change(input, { target: { value: pattern } });
+  fireEvent.keyDown(input, { key: "Enter" });
+};
+
 const chips = () =>
   within(screen.getByRole("list", { name: "Members" }))
     .getAllByRole("listitem")
@@ -56,7 +62,8 @@ describe("App editing a group", () => {
     fireEvent.click(await screen.findByRole("option", { name: /tomas-marin/ }));
     fireEvent.click(screen.getByRole("radio", { name: "Some" }));
     fireEvent.change(screen.getByRole("spinbutton", { name: "How many to ask" }), { target: { value: "2" } });
-    fireEvent.change(field("Show first on"), { target: { value: "northwind/storefront, northwind/*" } });
+    addPattern("northwind/storefront");
+    addPattern("northwind/*");
     expect(chips()).toEqual(["priya-nair", "maya-kowalski", "tomas-marin"]);
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
@@ -103,9 +110,6 @@ describe("App editing a group", () => {
     fireEvent.change(field("Name"), { target: { value: " " } });
     const noName = problemAfterSaving();
     fireEvent.change(field("Name"), { target: { value: "Payments" } });
-    fireEvent.change(field("Show first on"), { target: { value: "storefront" } });
-    const badPattern = problemAfterSaving();
-    fireEvent.change(field("Show first on"), { target: { value: "" } });
     fireEvent.click(screen.getByRole("radio", { name: "Some" }));
     fireEvent.change(screen.getByRole("spinbutton", { name: "How many to ask" }), { target: { value: "0" } });
     const badAsk = problemAfterSaving();
@@ -113,13 +117,37 @@ describe("App editing a group", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove priya-nair" }));
     const noMembers = problemAfterSaving();
 
-    expect([noName, badPattern, badAsk, noMembers]).toEqual([
+    expect([noName, badAsk, noMembers]).toEqual([
       "Give the group a name.",
-      "Not owner/repo or owner/* patterns: storefront",
       "Ask a whole number of people, 1 or more, or choose Everyone.",
       "Add at least one GitHub login.",
     ]);
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it("refuses to save a draft that holds a pattern that is not owner/repo or owner/*, showing it as a chip to remove", async () => {
+    const { save } = renderApp({
+      groups: [payments],
+      draft: {
+        editing: {
+          groupId: "payments",
+          name: "Payments",
+          members: ["priya-nair"],
+          ask: "",
+          repos: "storefront",
+          fromTicks: false,
+        },
+      },
+    });
+    await screen.findByRole("heading", { name: "Edit group" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const problem = screen.getByRole("alert").textContent;
+    fireEvent.click(screen.getByRole("button", { name: "Remove storefront" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(problem).toBe("Not owner/repo or owner/* patterns: storefront");
+    await vi.waitFor(() => expect(save).toHaveBeenCalledWith([{ ...payments, members: ["priya-nair"] }], []));
   });
 
   it("goes back to the list without saving on Cancel or Back", async () => {

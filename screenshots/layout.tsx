@@ -1,9 +1,10 @@
+import pWaitFor from "p-wait-for";
 import { createRoot } from "react-dom/client";
 import type { Group } from "../src/groups/group";
 import { EMPTY_DRAFT, type Draft } from "../src/popup/draft";
 import { editOf } from "../src/popup/groupSettings";
 import type { PopupTab } from "../src/popup/lastTab";
-import { keepPopupWithinWindow } from "../src/popup/popupHeight";
+import { capPopupAtZoom } from "../src/popup/popupHeight";
 import { NO_TICKS, type KeptOutcome, type Ticks } from "../src/popup/pullRequestMemory";
 import "../src/popup/popup.css";
 import {
@@ -175,6 +176,15 @@ const askChoice = async (label: "Everyone" | "Some") => {
 
 const askToggle = { before: 0, afterSome: 0, afterEveryone: 0 };
 
+const searchPeopleFor = async (text: string, nowGone: string) => {
+  typeInto(await waitForInput("Search people"), text);
+  await pWaitFor(() => document.querySelector(`.people > li[aria-label="${nowGone}"]`) === null, {
+    interval: 20,
+    timeout: 3000,
+  });
+  await settle();
+};
+
 const openStripDetails = async () => {
   const summary = await waitForElement<HTMLElement>(".strip-more summary");
   summary.click();
@@ -226,6 +236,15 @@ const views: Record<string, View> = {
     ticks: NO_TICKS,
     footerButton: true,
     ready: () => waitForButton("Save as group"),
+  },
+  "first-run-search-with-few-results": {
+    ...onPullRequest,
+    stored: stored([]),
+    tab: "groups",
+    ticks: { ...NO_TICKS, people: ["priya-nair", "river-chen"] },
+    footerButton: true,
+    ready: () => waitForButton("Save as group"),
+    play: () => searchPeopleFor("nair", "vera-kuznetsova"),
   },
   "first-run-off-pull-request": {
     pullRequest: null,
@@ -493,6 +512,18 @@ const menuAndFooterProblems = (popup: Element, expectsFooterButton: boolean): st
   ];
 };
 
+const shortOfItsContentProblems = (popup: Element, scrollAreas: Element[]): string[] => {
+  const allowed = CHROME_POPUP_LIMIT_PX / zoomOfThisRender();
+  const content = Math.round(naturalHeightOf(popup, scrollAreas));
+  const height = Math.round(popup.getBoundingClientRect().height);
+  const shouldBe = Math.min(content, Math.floor(allowed));
+  return height < shouldBe - 1
+    ? [
+        `the popup is ${height}px while its content needs ${content}px and Chrome allows ${Math.floor(allowed)}px`,
+      ]
+    : [];
+};
+
 const measureLayout = (view: string, expectsFooterButton: boolean): LayoutReport => {
   const page = document.scrollingElement ?? document.documentElement;
   const popup = document.querySelector("main.popup");
@@ -508,6 +539,7 @@ const measureLayout = (view: string, expectsFooterButton: boolean): LayoutReport
           ...stackingProblems(layoutPartsOf(popup), scrollAreas),
           ...popupEdgeProblems(popup, inside, scrollAreas),
           ...menuAndFooterProblems(popup, expectsFooterButton),
+          ...shortOfItsContentProblems(popup, scrollAreas),
         ]),
   ];
   return {
@@ -541,8 +573,13 @@ const publish = (report: unknown) => {
   document.head.append(result);
 };
 
+const CHROME_POPUP_LIMIT_PX = 600;
+
+const zoomOfThisRender = (): number =>
+  CHROME_POPUP_LIMIT_PX / Number(new URLSearchParams(location.search).get("cap") ?? CHROME_POPUP_LIMIT_PX);
+
 const run = async (root: HTMLElement, name: string, view: View) => {
-  keepPopupWithinWindow(window);
+  capPopupAtZoom(document.documentElement, zoomOfThisRender());
   createRoot(root).render(
     <FakePopup
       pullRequest={view.pullRequest}

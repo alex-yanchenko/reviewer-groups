@@ -1,97 +1,52 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { keepPopupWithinWindow, popupMaxHeight } from "./popupHeight";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { capPopupAtZoom, popupCapAtZoom, popupMaxHeight, readPopupZoom } from "./popupHeight";
 
 const root = document.documentElement;
 
-let observed: (() => void) | null = null;
-
-const letTheWindowSettle = () => vi.runAllTimers();
-
-const pageHeight = (height: number) => vi.spyOn(root, "scrollHeight", "get").mockReturnValue(height);
-
-const windowHeight = (height: number) => vi.stubGlobal("innerHeight", height);
-
-beforeEach(() => {
-  vi.useFakeTimers();
-  observed = null;
-  vi.stubGlobal(
-    "ResizeObserver",
-    class {
-      constructor(callback: () => void) {
-        observed = callback;
-      }
-      observe() {}
-      disconnect() {}
-    },
-  );
-});
-
 afterEach(() => {
-  vi.useRealTimers();
+  vi.unstubAllGlobals();
   root.style.removeProperty("--popup-max-height");
 });
 
-describe("keepPopupWithinWindow", () => {
-  it("caps the popup at the window's height when Chrome stops the window short of the page, as at 125% zoom", () => {
-    windowHeight(480);
-    pageHeight(600);
-    const stop = keepPopupWithinWindow(window);
+describe("popupCapAtZoom", () => {
+  it("divides Chrome's 600px popup limit by the zoom, so 125% leaves 480px and 150% leaves 400px", () => {
+    expect([1, 1.25, 1.5, 0.9].map(popupCapAtZoom)).toEqual([600, 480, 400, 666]);
+  });
 
-    observed?.();
-    letTheWindowSettle();
-    stop();
+  it("keeps Chrome's 600px when the zoom is not a usable number", () => {
+    expect([0, -1, Number.NaN, Number.POSITIVE_INFINITY].map(popupCapAtZoom)).toEqual([600, 600, 600, 600]);
+  });
+});
+
+describe("capPopupAtZoom", () => {
+  it("sets the popup's height cap for the zoom, and a window that has not grown yet never changes it", () => {
+    capPopupAtZoom(root, 1.25);
+    vi.stubGlobal("innerHeight", 120);
+    window.dispatchEvent(new Event("resize"));
 
     expect(root.style.getPropertyValue("--popup-max-height")).toBe("480px");
   });
+});
 
-  it("leaves the popup alone while the page fits the window", () => {
-    windowHeight(600);
-    pageHeight(600);
-    const stop = keepPopupWithinWindow(window);
+describe("readPopupZoom", () => {
+  it("reads Chrome's default zoom, which is the zoom the popup opens at", async () => {
+    vi.stubGlobal("chrome", {
+      tabs: { getZoomSettings: () => Promise.resolve({ defaultZoomFactor: 1.25 }) },
+    });
 
-    observed?.();
-    letTheWindowSettle();
-    stop();
-
-    expect(root.style.getPropertyValue("--popup-max-height")).toBe("");
+    expect(await readPopupZoom()).toBe(1.25);
   });
 
-  it("waits out a window that is still growing to the page, so the popup is not stuck at a passing height", () => {
-    windowHeight(120);
-    pageHeight(600);
-    const stop = keepPopupWithinWindow(window);
+  it("assumes 100% when Chrome gives no default zoom", async () => {
+    vi.stubGlobal("chrome", { tabs: { getZoomSettings: () => Promise.resolve({}) } });
 
-    observed?.();
-    windowHeight(600);
-    letTheWindowSettle();
-    stop();
-
-    expect(root.style.getPropertyValue("--popup-max-height")).toBe("");
+    expect(await readPopupZoom()).toBe(1);
   });
 
-  it("never caps the popup at the tiny window Chrome opens it in before sizing it to the page", () => {
-    windowHeight(25);
-    pageHeight(600);
-    const stop = keepPopupWithinWindow(window);
+  it("assumes 100% when Chrome cannot read the zoom settings", async () => {
+    vi.stubGlobal("chrome", { tabs: { getZoomSettings: () => Promise.reject(new Error("No tab")) } });
 
-    observed?.();
-    letTheWindowSettle();
-    stop();
-
-    expect(root.style.getPropertyValue("--popup-max-height")).toBe("");
-  });
-
-  it("checks again when the window resizes", () => {
-    windowHeight(600);
-    pageHeight(600);
-    const stop = keepPopupWithinWindow(window);
-
-    windowHeight(400);
-    window.dispatchEvent(new Event("resize"));
-    letTheWindowSettle();
-    stop();
-
-    expect(root.style.getPropertyValue("--popup-max-height")).toBe("400px");
+    expect(await readPopupZoom()).toBe(1);
   });
 });
 

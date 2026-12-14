@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AppProps } from "./App";
 import {
@@ -165,9 +165,52 @@ describe("the repository suggestions in the group editor", () => {
     }).toEqual({ top: "332px", popupMinHeight: "464px", stillOpen: 1 });
   });
 
+  it("stay open when the popup gets shorter, as it does when typing narrows them", async () => {
+    const windowHeight = vi.spyOn(window, "innerHeight", "get").mockReturnValue(393);
+    await openSuggestions();
+
+    windowHeight.mockReturnValue(300);
+    act(() => {
+      window.dispatchEvent(new Event("resize"));
+    });
+
+    expect(screen.queryAllByRole("listbox").length).toBe(1);
+  });
+
+  it("give the popup its height back when they close", async () => {
+    vi.spyOn(window, "innerHeight", "get").mockReturnValue(393);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(72);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains("popup")) return new DOMRect(0, 0, 360, 393);
+      if (this.classList.contains("scroll")) return new DOMRect(0, 40, 360, 293);
+      return new DOMRect(12, 300, 300, 30);
+    });
+    const field = await openSuggestions();
+    const popup = document.querySelector<HTMLElement>(".popup");
+    const whileOpen = popup?.style.minHeight;
+
+    fireEvent.keyDown(field, { key: "Escape" });
+
+    expect([whileOpen, popup?.style.minHeight]).toEqual(["464px", ""]);
+  });
+
+  it("open below over the footer, never over the field, when they fit neither below nor above", async () => {
+    vi.spyOn(window, "innerHeight", "get").mockReturnValue(393);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(320);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains("popup")) return new DOMRect(0, 0, 360, 393);
+      if (this.classList.contains("scroll")) return new DOMRect(0, 40, 360, 293);
+      return new DOMRect(12, 300, 300, 30);
+    });
+
+    await openSuggestions();
+
+    expect(screen.getByRole("listbox", { name: "Repository suggestions" }).style.top).toBe("332px");
+  });
+
   it("open above the field when the popup cannot grow enough", async () => {
     vi.spyOn(window, "innerHeight", "get").mockReturnValue(393);
-    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(300);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(250);
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
       if (this.classList.contains("popup")) return new DOMRect(0, 0, 360, 393);
       if (this.classList.contains("scroll")) return new DOMRect(0, 40, 360, 293);
@@ -179,7 +222,7 @@ describe("the repository suggestions in the group editor", () => {
     expect({
       top: screen.getByRole("listbox", { name: "Repository suggestions" }).style.top,
       popupMinHeight: document.querySelector<HTMLElement>(".popup")?.style.minHeight,
-    }).toEqual({ top: "0px", popupMinHeight: "" });
+    }).toEqual({ top: "48px", popupMinHeight: "" });
   });
 
   it("close when the editor scrolls", async () => {

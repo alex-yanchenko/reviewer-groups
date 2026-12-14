@@ -81,21 +81,21 @@ export const placeBelowInsideItsScrollArea = (
   const grownHeight = popup.getBoundingClientRect().height + (bottomIfBelow - areaBottom);
   if (grownHeight <= popupMaxHeight(popup))
     return growPopupFor(popup, floating, { rect, gap, bottom: grownHeight });
-  floating.style.top = `${topAbove(rect, gap, height)}px`;
+  const fitsAbove = rect.top - gap - height >= 0;
+  if (fitsAbove) floating.style.top = `${topAbove(rect, gap, height)}px`;
   return () => undefined;
 };
 
 export const closesWhenThePopupMoves = (anchor: HTMLElement, close: () => void): (() => void) => {
   const placedAt = anchor.getBoundingClientRect().top;
   const placedWidth = window.innerWidth;
-  const placedHeight = window.innerHeight;
   const onScroll = (event: Event) => {
     const scrolled = event.target;
     const moved = anchor.getBoundingClientRect().top !== placedAt;
     if (moved && scrolled instanceof Node && scrolled.contains(anchor)) close();
   };
   const onResize = () => {
-    if (window.innerWidth !== placedWidth || window.innerHeight < placedHeight) close();
+    if (window.innerWidth !== placedWidth) close();
   };
   window.addEventListener("scroll", onScroll, true);
   window.addEventListener("resize", onResize);

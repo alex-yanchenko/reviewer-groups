@@ -2,13 +2,26 @@ import { BackIcon, GearIcon } from "./icons";
 
 const shortPullRequest = (pullRequest: string): string => pullRequest.split("/").slice(1).join("/");
 
-export function Header({ pullRequest, onSettings }: { pullRequest: string | null; onSettings: () => void }) {
+export function Header({
+  pullRequest,
+  updating,
+  onSettings,
+}: {
+  pullRequest: string | null;
+  updating: boolean;
+  onSettings: () => void;
+}) {
   return (
     <header className="header">
       <h1 className="header-title">Reviewer Groups</h1>
       {pullRequest !== null && (
         <span className="pr-chip" title={pullRequest}>
           {shortPullRequest(pullRequest)}
+        </span>
+      )}
+      {updating && (
+        <span className="updating" aria-live="polite">
+          Updating…
         </span>
       )}
       <button

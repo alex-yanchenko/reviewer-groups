@@ -1,4 +1,4 @@
-import { QueryClientProvider } from "@tanstack/react-query";
+import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import { createRoot } from "react-dom/client";
 import type {
   ListReviewersReply,
@@ -20,6 +20,7 @@ import { OpenRequestCounter } from "../../popup/openRequestCounter";
 import { capPopupAtZoom, readPopupZoom } from "../../popup/popupHeight";
 import { pullRequestMemory } from "../../popup/pullRequestMemory";
 import { createPopupQueryClient } from "../../popup/queryClient";
+import { reviewerListCache } from "../../popup/reviewerListCache";
 import { rotationStore } from "../../popup/rotation";
 import { lastAskedItem } from "../../popup/storedItems";
 import "../../popup/popup.css";
@@ -63,7 +64,10 @@ const mount = async () => {
     queryClient,
   });
   createRoot(container).render(
-    <QueryClientProvider client={queryClient}>
+    <PersistQueryClientProvider
+      client={queryClient}
+      persistOptions={reviewerListCache(sessionArea, chrome.runtime.getManifest().version)}
+    >
       <App
         store={groupStore}
         drafts={draftStore}
@@ -84,7 +88,7 @@ const mount = async () => {
         openOptions={() => void chrome.runtime.openOptionsPage()}
         removeReviewers={removeReviewers}
       />
-    </QueryClientProvider>,
+    </PersistQueryClientProvider>,
   );
 };
 

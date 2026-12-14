@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { MOST_SHOWN, repositoryChoices, suggestionsFor } from "./repositoryChoices";
+import { MOST_SHOWN, repositoryChoices, repositoryEntries, suggestionsFor } from "./repositoryChoices";
+
+describe("repositoryEntries", () => {
+  it("splits the comma-separated list once per pattern whatever the letter case, keeping the first spelling", () => {
+    expect(repositoryEntries(" Acme/Billing, acme/billing,northwind/*  northwind/storefront,, ")).toEqual([
+      "Acme/Billing",
+      "northwind/*",
+      "northwind/storefront",
+    ]);
+  });
+});
 
 describe("repositoryChoices", () => {
   it("lists this repository, its owner wildcard, recent repositories, then other groups' patterns, once each whatever the letter case", () => {

@@ -32,6 +32,20 @@ describe("the repositories the popup was opened on", () => {
     expect([kept.length, kept[0], kept.at(-1)]).toEqual([20, "northwind/repo-23", "northwind/repo-4"]);
   });
 
+  it("drops only the entries it cannot read, and keeps them out of the next record", async () => {
+    await fakeBrowser.storage.local.set({
+      [RECENT_REPOSITORIES_KEY]: ["northwind/storefront", "not a repository", "acme/billing"],
+    });
+
+    const loaded = await loadRecentRepositories(recentRepositoriesItem);
+    const recorded = await recordRepository(recentRepositoriesItem, "acme/ledger");
+
+    expect([loaded, recorded]).toEqual([
+      ["northwind/storefront", "acme/billing"],
+      ["acme/ledger", "northwind/storefront", "acme/billing"],
+    ]);
+  });
+
   it("reads as empty when nothing or something unreadable was kept", async () => {
     const unkept = await loadRecentRepositories(recentRepositoriesItem);
     await fakeBrowser.storage.local.set({ [RECENT_REPOSITORIES_KEY]: "northwind/storefront" });

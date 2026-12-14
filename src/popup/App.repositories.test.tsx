@@ -128,6 +128,41 @@ describe("the repository field in a group's editor", () => {
     expect([patterns(), combobox().value]).toEqual([["acme/ledger", "acme/*"], ""]);
   });
 
+  it("keeps the input focused when a suggestion is pressed, so the click lands before the list closes", async () => {
+    await editorOpenedWith();
+    fireEvent.focus(combobox());
+
+    const notPrevented = fireEvent.mouseDown(screen.getByRole("option", { name: "acme/billing" }));
+
+    expect(notPrevented).toBe(false);
+  });
+
+  it("saves a pattern typed without Enter when Save is clicked", async () => {
+    const { save } = await editorOpenedWith();
+    fireEvent.focus(combobox());
+    fireEvent.change(combobox(), { target: { value: "northwind/warehouse" } });
+
+    fireEvent.blur(combobox());
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await vi.waitFor(() =>
+      expect(save).toHaveBeenCalledWith(
+        [{ ...shownOnLedger, repos: ["acme/ledger", "northwind/warehouse"] }, billing],
+        [],
+      ),
+    );
+  });
+
+  it("keeps typed text that is not a pattern as a chip when the field loses focus, so Save names it", async () => {
+    const { save } = await editorOpenedWith();
+    fireEvent.change(combobox(), { target: { value: "storefront" } });
+
+    fireEvent.blur(combobox());
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect([patterns(), save.mock.calls]).toEqual([["acme/ledger", "storefront"], []]);
+  });
+
   it("adds typed text that is a valid pattern on Enter when nothing is highlighted, once", async () => {
     await editorOpenedWith();
 

@@ -10,6 +10,9 @@ const withoutRepeats = (patterns: readonly string[]): string[] => {
   });
 };
 
+export const repositoryEntries = (text: string): string[] =>
+  withoutRepeats(text.split(/[\s,]+/).filter((part) => part.length > 0));
+
 export const repositoryChoices = ({
   repository,
   recent,

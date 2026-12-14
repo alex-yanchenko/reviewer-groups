@@ -1,13 +1,13 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { repoPatternSchema } from "../groups/repoPatterns";
 import { CloseIcon } from "./icons";
-import { suggestionsFor } from "./repositoryChoices";
+import { repositoryEntries, suggestionsFor } from "./repositoryChoices";
 
 const REPOSITORY_FORMS = "Repositories, such as owner/repo or owner/*. Press Enter to add one.";
 
 const NOT_A_PATTERN = "Not an owner/repo or owner/* pattern.";
 
-export const repoEntries = (text: string): string[] => text.split(/[\s,]+/).filter((part) => part.length > 0);
+const sameEntry = (one: string, other: string) => one.toLowerCase() === other.toLowerCase();
 
 const joinEntries = (entries: readonly string[]): string => entries.join(", ");
 
@@ -27,7 +27,7 @@ export function RepositoryField({
   const [dismissed, setDismissed] = useState(false);
   const [highlight, setHighlight] = useState(-1);
   const [problem, setProblem] = useState("");
-  const entries = repoEntries(repos);
+  const entries = repositoryEntries(repos);
   const shown = suggestionsFor(choices, entries, typed);
   const open = focused && !dismissed && shown.length > 0;
   const active = open && highlight < shown.length ? highlight : -1;
@@ -47,9 +47,23 @@ export function RepositoryField({
   };
 
   const add = (pattern: string) => {
-    const known = entries.some((entry) => entry.toLowerCase() === pattern.toLowerCase());
-    if (!known) onRepos(joinEntries([...entries, pattern]));
+    if (!entries.some((entry) => sameEntry(entry, pattern))) onRepos(joinEntries([...entries, pattern]));
     type("");
+  };
+
+  const remove = (pattern: string) => {
+    onRepos(joinEntries(entries.filter((entry) => !sameEntry(entry, pattern))));
+    setHighlight(-1);
+  };
+
+  const keepWhatWasTyped = () => {
+    setFocused(false);
+    const pattern = typed.trim();
+    if (pattern.length > 0 && !entries.some((entry) => sameEntry(entry, pattern))) {
+      onRepos(joinEntries([...entries, pattern]));
+      setTyped("");
+      setProblem("");
+    }
   };
 
   const addTyped = () => {
@@ -80,8 +94,9 @@ export function RepositoryField({
       event.preventDefault();
       setDismissed(true);
       setHighlight(-1);
-    } else if (event.key === "Backspace" && typed === "" && entries.length > 0) {
-      onRepos(joinEntries(entries.slice(0, -1)));
+    } else if (event.key === "Backspace" && typed === "") {
+      const last = entries.at(-1);
+      if (last !== undefined) remove(last);
     }
   };
 
@@ -99,7 +114,7 @@ export function RepositoryField({
                 type="button"
                 className="chip-remove"
                 aria-label={`Remove ${entry}`}
-                onClick={() => onRepos(joinEntries(entries.filter((other) => other !== entry)))}
+                onClick={() => remove(entry)}
               >
                 <CloseIcon />
               </button>
@@ -124,7 +139,7 @@ export function RepositoryField({
           setFocused(true);
           setDismissed(false);
         }}
-        onBlur={() => setFocused(false)}
+        onBlur={keepWhatWasTyped}
         onKeyDown={onKeyDown}
       />
       {problem && <p className="hint">{problem}</p>}
